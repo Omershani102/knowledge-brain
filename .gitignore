@@ -1,0 +1,9 @@
+# Secrets
+.env
+
+# Personal Claude instructions
+CLAUDE.local.md
+
+# Python
+__pycache__/
+.venv/
