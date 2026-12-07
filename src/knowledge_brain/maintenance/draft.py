@@ -126,6 +126,8 @@ class NewArticleDraft(BaseModel):
     category: Category
     tags: list[str]
     body: str
+    # What the change doesn't say, for the reviewer to find out (M-27); never guessed into the body.
+    open_questions: list[str]
     reason: str
 
 

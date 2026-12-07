@@ -56,6 +56,7 @@ class Proposal:
     reason: str
     edits: list[dict[str, str]] | None = None
     new_article: dict[str, Any] | None = None
+    open_questions: list[str] | None = None
 
 
 def process_change(
@@ -132,7 +133,14 @@ def draft_proposals(
     if answer.needs_new_article:
         new = draft_new_article(model, change, existing, answer.new_article_reason, today)
         proposals.append(
-            Proposal("new", None, None, new.reason, new_article=new.model_dump(include={"title", "category", "tags", "body"}))
+            Proposal(
+                "new",
+                None,
+                None,
+                new.reason,
+                new_article=new.model_dump(include={"title", "category", "tags", "body"}),
+                open_questions=new.open_questions,
+            )
         )
     return proposals
 
@@ -153,8 +161,8 @@ def save_proposals(conn: psycopg.Connection[DictRow], change_id: str, proposals:
         for p in proposals:
             conn.execute(
                 """
-                INSERT INTO proposals (change_id, article_id, kind, base_version, edits, new_article, reason)
-                VALUES (%s, %s, %s, %s, %s, %s, %s)
+                INSERT INTO proposals (change_id, article_id, kind, base_version, edits, new_article, open_questions, reason)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
                 """,
                 (
                     change_id,
@@ -163,6 +171,7 @@ def save_proposals(conn: psycopg.Connection[DictRow], change_id: str, proposals:
                     p.base_version,
                     Jsonb(p.edits) if p.edits is not None else None,
                     Jsonb(p.new_article) if p.new_article is not None else None,
+                    p.open_questions,
                     p.reason,
                 ),
             )

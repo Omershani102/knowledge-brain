@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS proposals (
     base_version    integer,                        -- the live version it was drafted on; empty for a new article
     edits           jsonb,                          -- update: [{"find": ..., "replace": ...}]
     new_article     jsonb,                          -- new: {"title", "category", "tags", "body"}
+    open_questions  text[],                         -- new: what the change doesn't say, for the reviewer (M-27)
     reason          text NOT NULL,
     status          text NOT NULL DEFAULT 'pending'
                     CHECK (status IN ('pending', 'accepted', 'rejected', 'outdated')),

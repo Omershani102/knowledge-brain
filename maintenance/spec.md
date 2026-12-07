@@ -41,6 +41,7 @@ Each requirement has an ID, so every test can name the requirement it proves.
   - **Update:** the article is now partly wrong. The proposal shows exactly what changes.
   - **Archive:** the article is no longer true. Archive only, never a hard delete: an archive can be undone, a delete cannot.
 - **M-8:** If the change isn't covered anywhere yet (the brief's wording), the system proposes a new article, fully written. This can happen alongside updates to other articles: e.g. CHG-002 makes two automation articles wrong ("no run history") and also needs an article explaining the new Run History.
+- **M-27:** A new article states only what the change says. What a help article would normally cover but the change doesn't say (e.g. who may set it up, how to turn it off) is never filled in by guessing: it is listed with the proposal as open questions for the reviewer, who finds the answers and adds them by editing before accepting (D-25).
 - **M-25:** Only articles that are not archived are considered. A change never proposes to restore an archived article (see L-6).
 - **M-9:** Every proposal states why it was made and which change triggered it.
 - **M-26:** An article never has two pending proposals. If a change needs to update or archive an article that already has a pending proposal from another change, the whole change waits: no proposal of it is saved (M-5), and it is marked blocked. The reviewer sees which articles and which proposals block it, with links. Once all of those are accepted or rejected, the reviewer retries the change, and it is processed against the articles as they are then. A new-article proposal blocks nothing, and an article the change leaves untouched doesn't block it. Example: CHG-004 corrects CHG-001; while CHG-001's proposals wait, CHG-004 is blocked; after they are accepted, CHG-004 is drafted on articles that already say 1,000 and 50,000.
@@ -48,7 +49,7 @@ Each requirement has an ID, so every test can name the requirement it proves.
 
 ### Review
 
-- **M-11:** Pending proposals are grouped under the change that triggered them. Each one shows a before/after diff, its reason, and its change.
+- **M-11:** Pending proposals are grouped under the change that triggered them. Each one shows a before/after diff, its reason, and its change; a new article also shows its open questions (M-27).
 - **M-12:** For each proposal, the reviewer can accept, edit then accept, or reject, optionally with a reason.
 - **M-13:** An accepted proposal goes live immediately: the next answer from the support agent uses it. The article's content and its search index are updated together, as one step, so the agent never finds the article by its old text or reads text its search doesn't know about. (This absorbs the former M-22.)
 - **M-14:** If the article changed after the proposal was drafted, or was archived, the proposal is shown as outdated and cannot be accepted as is. Nothing is silently overwritten. On accept, the system checks that the article is still at the version the proposal was drafted on and still not archived.
@@ -126,6 +127,7 @@ Ideas discussed and deferred, with the reason. They feed "areas to improve" in t
 - **L-1 (was M-10):** A change that affects no article is still marked processed, with the reason, so the reviewer sees it was handled and not lost. Deferred: not in the brief.
 - **L-2 (was M-18):** View an article's history and restore an earlier version (restoring creates a new version with the old content). Deferred: optional in the brief.
 - **L-3:** Retry a blocked change automatically once its blocking proposals are resolved, instead of by the reviewer's click (M-26). Deferred: the click is enough for the MVP, and it needs no background work.
+- **L-7:** "Answer and redraft" for a new article: the reviewer answers its open questions and the model writes the article again with them (M-27). Deferred: a new flow and states beyond the brief; editing before accepting covers it for now.
 - **L-4:** A "write an article about this" button next to each gap, creating a new-article proposal through the manual-change flow. Deferred: not in the brief.
 - **L-5:** Scan for already-outdated articles at load time (the brief says some may be). Deferred: the brief asks only to react to changes, and the feed's changes surface most of them.
 - **L-6:** A change can propose to restore an archived article (e.g. a removed feature comes back), as a fourth proposal type. Deferred: not in the brief, and none of the 4 changes needs it.
@@ -171,7 +173,7 @@ How the requirements above are built. Every choice here is recorded with its opt
 - **`articles`:** `id` (e.g. `kb-024`, primary key), `url` (the help-center link the support agent cites; empty for a new article), `live_version` (int), `archived` (bool), `archived_at`, `archived_by`.
 - **`article_versions`:** `article_id`, `version` (primary key together), `title`, `category`, `tags`, `body`, `embedding` (pgvector), `search_text` (Postgres full-text vector), `created_at`, `created_by`, `source` (`seed`, `proposal`, `manual`), `proposal_id` (when the source is a proposal). Rows are never updated or deleted (M-17).
 - **`changes`:** `id` (`CHG-001` or `MAN-001`, primary key), `source` (`channel`, `manual`), `published_at`, `title`, `change_type` (`update`, `new_feature`, `deprecation`), `plans_affected`, `description`, `status` (`received`, `processing`, `processed`, `failed`, `blocked`), `received_at`, `processed_at`, `error_summary` (a fixed, user-safe text; details go to the log only), `blocked_by` (the IDs of the pending proposals that block the change, M-26; empty otherwise).
-- **`proposals`:** `id`, `change_id`, `article_id` (empty for a new article), `kind` (`update`, `archive`, `new`), `base_version` (empty for a new article), `edits` (for `update`: a list of `{find, replace}`), `new_article` (for `new`: title, category, tags, body), `reason`, `status` (`pending`, `accepted`, `rejected`, `outdated`), `decided_by`, `decided_at`, `decision_reason`, `final_edits` or `final_article` (what the reviewer accepted, when they edited first).
+- **`proposals`:** `id`, `change_id`, `article_id` (empty for a new article), `kind` (`update`, `archive`, `new`), `base_version` (empty for a new article), `edits` (for `update`: a list of `{find, replace}`), `new_article` (for `new`: title, category, tags, body), `open_questions` (for `new`: what the change doesn't say, M-27; may be empty), `reason`, `status` (`pending`, `accepted`, `rejected`, `outdated`), `decided_by`, `decided_at`, `decision_reason`, `final_edits` or `final_article` (what the reviewer accepted, when they edited first).
 - **`gaps`:** `id`, `question`, `asked_at` (M-23).
 - **`model_calls`:** every model and embedding call: `step`, `change_id`, `model`, input, output, tokens, cost, latency, `ok`. ("See first" rule in the root `CLAUDE.md`.)
 
@@ -198,7 +200,7 @@ Code runs the steps; the model makes two narrow decisions inside them.
 4b. **Check for pending proposals (M-26, D-23).** For every article the decision marks `update` or `archive`, look for a `pending` proposal from another change. If there is any, stop: save nothing, set the change to `blocked` with `blocked_by` = those proposals' IDs, and make no draft call. `none` decisions and a new article are not checked. The check runs after deciding because only the decision says which articles the change touches; it costs the one decide call.
 5. **Draft (model call 2, one per article to update, plus one for a new article).**
    - **Update:** input: the change, the full article, and the evidence and reason from step 4 (D-22: the model starts from those sentences and still fixes any other the change makes wrong). Output: a list of `{find, replace}` edits and a reason (D-12). An empty list of edits is a failure of the step.
-   - **New article:** input: the change, and the titles and categories of existing articles (to match their style and avoid overlap). Output: title, category (one of the 5 existing), tags, body in Markdown.
+   - **New article:** input: the change, and the titles and categories of existing articles (to match their style and avoid overlap). Output: title, category (one of the 5 existing), tags, body in Markdown, and open questions: what such an article would normally cover that the change doesn't state (M-27, D-25). The body uses only the change's facts.
    - **Archive:** no draft call; the reason from step 4 is used.
 6. **Validate.** Each `find` must appear exactly once in the base version's body, and edits must not overlap. Otherwise the step fails.
 7. **Save, together.** In one transaction: lock the rows of the articles to update or archive, run the check of step 4b again (a proposal may have appeared during the model calls; if so, the change becomes `blocked` and nothing is saved), insert all proposals (`pending`, with `base_version` = the article's live version) and set the change to `processed`. If anything in steps 3 to 7 fails, nothing is saved and the change is set to `failed` with a fixed error summary (M-5). "Retry" sets it back to `processing` and runs steps 3 to 7 again.
@@ -266,6 +268,7 @@ Written before the code. Each test names the requirement it proves. Two kinds:
 - **Prop-9 (M-25):** an archived article that closely matches the change is never among the candidates.
 - **Prop-10 (core rule):** when processing fails, the stored and shown error is the fixed text, with no internal details or secrets.
 - **Prop-11 (T-4):** applying `{find, replace}` edits to a body changes only the found text; every other character is identical.
+- **Prop-12 (M-27):** the model returns a new article with two open questions; the proposal is saved with both, in order; with none, it is saved with an empty list.
 
 ### A change that hits an article already waiting for review (fake model)
 

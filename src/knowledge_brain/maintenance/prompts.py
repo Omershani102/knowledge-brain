@@ -363,6 +363,8 @@ NEW_ARTICLE_FORMAT = """<article_format>
 
 NEW_ARTICLE_RULES = """<content_rules>
 - Use only facts from the change: plans, limits, dates, menu paths and names. Never invent a number, a step or a setting the change doesn't state.
+- Describe only actions the change states. Don't add how to turn it off, remove, undo, edit or repeat something, or who may do it, unless the change says so, even when it seems obvious.
+- When a help article would normally cover something the change doesn't say, leave it out of the body and list it in open_questions instead. A shorter, correct article is better than a complete-looking one with a guess.
 - Cover what it is, who gets it, and how to open and use it. If the change states limits or retention, include them.
 - Don't repeat what an existing article already explains; this article is about the new thing.
 - Choose the category of the existing articles closest in topic.
@@ -373,11 +375,14 @@ NEW_ARTICLE_STEPS = """<how_to_write>
 2. Look at the existing titles and categories; pick the category and a title that doesn't repeat one.
 3. Write the body in the format above, using only those facts.
 4. Check every rule in <article_format> before answering.
-5. Write the reason: one sentence on why this article is needed.
+5. Reread each sentence of the body and ask: does the change say this? Remove any sentence it doesn't.
+6. List open_questions: what a customer would likely ask about this feature that the change doesn't answer.
+7. Write the reason: one sentence on why this article is needed.
 </how_to_write>"""
 
 NEW_ARTICLE_OUTPUT_RULES = """<output_rules>
 - title, category, tags, body: as in <article_format>.
+- open_questions: 0 to 4 short questions for the reviewer, each about one thing the change doesn't say (e.g. "Who can turn on the Workload view: any member or only admins?"). Empty if the change covers what the article needs.
 - reason: one plain sentence for the reviewer.
 </output_rules>"""
 
@@ -408,10 +413,11 @@ The Workload view is available on the Pro and Enterprise plans.
 - One row per person, with their assigned items across all boards
 - Hover over a person to see their items for the week
 
-To move work to someone else, open the item and change the person in its People column.
+Use it to see who has too much assigned and to rebalance work across the team.
+open_questions: ["Can any member open the Workload view, or only admins?", "Does it include items with no due date?"]
 reason: Workload view is a new view and no article explains what it is, who gets it, or how to open it.
 </ideal_output>
-Why this is right: it starts with what the feature is and why, then who gets it, then how to open and use it; every fact comes from the change; the format matches the help center: bold section lines, a numbered list for steps, a dash list for facts, bold names on screen, no headings or links.
+Why this is right: it starts with what the feature is and why, then who gets it, then how to open and use it; every fact comes from the change, and what the change doesn't say (who may open it, items without dates) is asked in open_questions, not guessed; the format matches the help center: bold section lines, a numbered list for steps, a dash list for facts, bold names on screen, no headings or links.
 </example>
 </examples>"""
 

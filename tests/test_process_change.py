@@ -34,7 +34,12 @@ GOOD_BODY = (
     "Failed runs can be retried with one click from the same list."
 )
 NEW = NewArticleDraft(
-    title="Automation Run History", category="Automations", tags=["automations", "history", "runs"], body=GOOD_BODY, reason="r"
+    title="Automation Run History",
+    category="Automations",
+    tags=["automations", "history", "runs"],
+    body=GOOD_BODY,
+    open_questions=["Who can retry a failed run?", "Can history be exported?"],
+    reason="r",
 )
 
 
@@ -134,6 +139,16 @@ def test_prop_4_a_new_article_is_saved_whole(setup: psycopg.Connection[DictRow],
     assert p["new_article"] == {"title": NEW.title, "category": NEW.category, "tags": NEW.tags, "body": NEW.body}
 
 
+@pytest.mark.parametrize("questions", [["Who can retry a failed run?", "Can history be exported?"], []])
+def test_prop_12_a_new_article_is_saved_with_its_open_questions(
+    setup: psycopg.Connection[DictRow], test_db_url: str, questions: list[str]
+) -> None:
+    new = NEW.model_copy(update={"open_questions": questions})
+    assert run(setup, test_db_url, FakeModel([answer(decision("kb-1", "none"), NONE_2, new=True), new]))
+    [p] = proposals(setup)
+    assert p["open_questions"] == questions
+
+
 def test_prop_5_two_updates_and_a_new_article_are_saved_under_one_change(
     setup: psycopg.Connection[DictRow], test_db_url: str
 ) -> None:
@@ -208,7 +223,7 @@ def test_every_existing_article_passes_the_format_check() -> None:
 
 
 def test_the_example_in_the_prompt_passes_the_format_check() -> None:
-    body = NEW_ARTICLE_EXAMPLE.split("body:\n")[1].split("\nreason:")[0]
+    body = NEW_ARTICLE_EXAMPLE.split("body:\n")[1].split("\nopen_questions:")[0]
     assert format_problems("Use the Workload view", ["workload", "views", "people", "planning"], body, []) == []
 
 
