@@ -216,3 +216,119 @@ def build_decide_user_prompt(
         f"Today is {today.isoformat()}.\n\n"
         "Decide for each candidate article, following <how_to_decide>."
     )
+
+
+# ---------------------------------------------------------------------------
+# Draft an update (T-3 step 5): find/replace edits for one article (D-12).
+# Same structure as the decide prompt. The decide step's evidence and reason are an
+# optional input, so the two ways of drafting can be compared (docs/evals.md, check 4).
+
+DRAFT_TASK = (
+    "Write the smallest set of find/replace edits that make one help-center article correct "
+    "after a product change.\n\n"
+    "You keep the help center of TaskFlow, a work-management product, accurate when the product changes."
+)
+
+DRAFT_CONTEXT = """<context>
+Internal support agents answer customer questions only from these articles. A person on the enablement team reviews your edits as a before/after diff and accepts or rejects them. Code applies each edit by finding its text in the article and replacing it; every other character stays exactly as it is. So a precise, small edit is easy to review, and a broad rewrite hides what really changed.
+</context>"""
+
+DRAFT_RULES = """<edit_rules>
+- Change only what the product change makes false or misleading. Don't rewrite, reword or improve anything else, even if it could be better.
+- find: text copied from the article exactly, character for character, including Markdown such as ** and list dashes. Make it long enough to appear only once in the article: usually a whole sentence or a whole list line.
+- replace: the corrected text, in the article's own style, tone and Markdown.
+- Use only facts from the change and the article. Never invent a number, date, plan, menu path or feature name.
+- If something now also exists elsewhere (a capability added to another view or plan), say where, so the article no longer points only to the old place.
+- If the change takes effect on a future date, the current text is still true today: keep it, and add a short notice of what will change and when, next to the text it affects.
+- Edits must not overlap: no two edits may touch the same text.
+</edit_rules>"""
+
+DRAFT_STEPS = """<how_to_draft>
+1. Read the change. Note what is different, from which date, and for which plans. Compare that date with today's date.
+2. Find every sentence or list line in the article that the change makes false or misleading.
+3. For each one, write an edit: find (copied exactly) and replace.
+4. Check each find: copied character for character, appears only once, doesn't overlap another edit.
+5. Write the reason: in one or two plain sentences, what the edits fix.
+</how_to_draft>"""
+
+DRAFT_OUTPUT_RULES = """<output_rules>
+- edits: a list of edits, each with find and replace.
+- reason: one or two plain sentences a reviewer understands without opening the article.
+</output_rules>"""
+
+DRAFT_EXAMPLES = """<examples>
+Here are example inputs, each with an ideal output and a note on why it is right.
+
+<example>
+<sample_input>
+<change>Guests can now comment on boards on the Pro plan. Before, guest comments were Enterprise only.</change>
+<article id="A" title="Invite guests to a board">Guests can view shared boards and get notifications.
+
+- **Commenting:** available to guests on the Enterprise plan only.
+- **Editing items:** not available to guests.</article>
+</sample_input>
+<ideal_output>
+edits:
+- find: "- **Commenting:** available to guests on the Enterprise plan only."
+  replace: "- **Commenting:** available to guests on the Pro and Enterprise plans."
+reason: Guests can now comment on Pro too, so the plan restriction is corrected.
+</ideal_output>
+Why this is right: one list line is wrong, so one line is replaced, in the same Markdown. The editing line is untouched.
+</example>
+
+<example>
+<sample_input>
+<change>Legacy forms will be retired on March 1. Existing legacy forms will move to New forms automatically.</change>
+Today is before March 1.
+<article id="D" title="Create a legacy form">Legacy forms collect answers into a board. To create one, open Integrate > Legacy forms.</article>
+</sample_input>
+<ideal_output>
+edits:
+- find: "To create one, open Integrate > Legacy forms."
+  replace: "To create one, open Integrate > Legacy forms.\n\n**Note:** Legacy forms will be retired on March 1. Existing legacy forms will move to New forms automatically."
+reason: Adds a retirement notice; the steps stay because legacy forms still work until March 1.
+</ideal_output>
+Why this is right: the article is still true today, so nothing is deleted; the notice is added next to the steps it affects, with only facts from the change.
+</example>
+</examples>"""
+
+
+def build_draft_system_prompt() -> str:
+    """Fixed text, identical on every call."""
+    return "\n\n".join(
+        [DRAFT_TASK, DRAFT_CONTEXT, DRAFT_RULES, DRAFT_STEPS, DRAFT_OUTPUT_RULES, DECIDE_DATA_RULES, DRAFT_EXAMPLES]
+    )
+
+
+def build_draft_user_prompt(
+    article: tuple[str, str, str, str],
+    change_title: str,
+    change_description: str,
+    change_type: str,
+    plans: list[str],
+    published: date,
+    today: date,
+    evidence: list[str] | None = None,
+    decision_reason: str | None = None,
+) -> str:
+    """The article first, then the change, then (optionally) what the decide step found.
+
+    `article` is (id, title, category, body). With `evidence`, the model starts from the
+    sentences the decide step quoted, and still looks for any it missed.
+    """
+    article_id, title, category, body = article
+    parts = [
+        f'<article id="{article_id}" title="{title}" category="{category}">\n{body}\n</article>',
+        f'<change type="{change_type}" plans="{", ".join(plans)}" published="{published.isoformat()}">\n'
+        f"Title: {change_title}\n{change_description}\n</change>",
+    ]
+    if evidence is not None:
+        quotes = "\n".join(f"- {quote}" for quote in evidence)
+        parts.append(
+            "<earlier_review>\nAn earlier review found these sentences in the article wrong because of the change:\n"
+            f"{quotes}\nIts reason: {decision_reason}\n"
+            "Start from these, and also fix any other sentence the change makes false or misleading.\n</earlier_review>"
+        )
+    parts.append(f"Today is {today.isoformat()}.")
+    parts.append("Write the edits for this article, following <how_to_draft>.")
+    return "\n\n".join(parts)

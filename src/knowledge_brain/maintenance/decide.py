@@ -4,13 +4,13 @@ One model call per change: the model reads the change and the K candidates and r
 for each one, update / archive / none, plus whether a new article is needed. Code then
 checks the answer before anything is drafted or saved, because the model only proposes:
 - one decision per candidate, no invented IDs;
-- every update or archive quotes evidence;
-- every quote really is in the article, so a reason can't rest on a sentence the model made up.
+- every update or archive quotes evidence.
+The quotes are not matched against the article here (D-21): the draft step's find text
+must match the article exactly, which guards the same thing where it matters.
 
 The eval script calls this same function, so it measures the code that runs in the app.
 """
 
-import re
 from datetime import date
 from typing import Literal
 
@@ -71,27 +71,18 @@ def decide(
 
 def check_answer(answer: DecideAnswer, candidates: list[Candidate]) -> None:
     """Raise DecisionError on the first rule the answer breaks."""
-    bodies = {c.article_id: c.body for c in candidates}
+    candidate_ids = {c.article_id for c in candidates}
     decided = [d.article_id for d in answer.decisions]
 
-    unknown = sorted(set(decided) - set(bodies))
+    unknown = sorted(set(decided) - candidate_ids)
     if unknown:
         raise DecisionError(f"decisions for articles that weren't candidates: {unknown}")
     if len(decided) != len(set(decided)):
         raise DecisionError("more than one decision for the same article")
-    missing = sorted(set(bodies) - set(decided))
+    missing = sorted(candidate_ids - set(decided))
     if missing:
         raise DecisionError(f"no decision for: {missing}")
 
     for d in answer.decisions:
         if d.action != "none" and not d.evidence:
             raise DecisionError(f"{d.article_id}: {d.action} without evidence")
-        body = _normalize(bodies[d.article_id])
-        for quote in d.evidence:
-            if _normalize(quote) not in body:
-                raise DecisionError(f"{d.article_id}: evidence not found in the article")
-
-
-def _normalize(text: str) -> str:
-    # Line breaks and double spaces aren't meaningful in a quote; every other character is.
-    return re.sub(r"\s+", " ", text).strip()

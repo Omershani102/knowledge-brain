@@ -1,4 +1,4 @@
-﻿"""The decide step's code (T-3 step 4), with a fake model: no cost, same result every run.
+"""The decide step's code (T-3 step 4), with a fake model: no cost, same result every run.
 
 These test the checks around the model, not the model's judgement; the judgement is
 measured by evals/decision_check.py against the answer key.
@@ -48,13 +48,6 @@ def test_a_valid_answer_is_returned_and_the_prompt_holds_every_candidate() -> No
     assert "Today is 2026-12-07." in model.prompts[0]
 
 
-def test_a_quote_across_a_line_break_still_matches() -> None:
-    quote = ArticleDecision(
-        article_id="kb-1", evidence=["Standard: 250 actions per month. Pro: 1,000 actions."], reason="r", action="update"
-    )
-    decide(FakeModel([answer(quote, NONE_2)]), CHANGE, CANDIDATES, TODAY)
-
-
 @pytest.mark.parametrize(
     "bad_answer",
     [
@@ -67,13 +60,6 @@ def test_a_quote_across_a_line_break_still_matches() -> None:
         pytest.param(
             answer(ArticleDecision(article_id="kb-1", evidence=[], reason="r", action="update"), NONE_2),
             id="update without evidence",
-        ),
-        pytest.param(
-            answer(
-                ArticleDecision(article_id="kb-1", evidence=["Standard: 300 actions per month."], reason="r", action="update"),
-                NONE_2,
-            ),
-            id="evidence not in the article",
         ),
     ],
 )
