@@ -1,0 +1,23 @@
+[project]
+name = "knowledge-brain"
+version = "0.1.0"
+description = "Knowledge Brain: keeps help-center articles up to date and answers support questions from them"
+authors = [
+    { name = "Omershani102", email = "omershani102@gmail.com" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "pgvector>=0.5.1",
+    "psycopg[binary]>=3.3.9",
+    "pydantic-settings>=2.16.4",
+    "voyageai>=0.6.1",
+]
+
+[build-system]
+requires = ["uv_build>=0.11.8,<0.12.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]

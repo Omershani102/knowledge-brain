@@ -1,0 +1,31 @@
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-brain}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-brain}
+      POSTGRES_DB: ${POSTGRES_DB:-brain}
+    ports:
+      - "5432:5432"
+    volumes:
+      # Named volume: the data survives `docker compose down` and container rebuilds.
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      # Lets the app service (stage 1, piece 5) wait until Postgres accepts connections.
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  app:
+    build: .
+    env_file: .env
+    environment:
+      # Inside Compose, Postgres is reached by its service name, not localhost.
+      DATABASE_URL: postgresql://${POSTGRES_USER:-brain}:${POSTGRES_PASSWORD:-brain}@db:5432/${POSTGRES_DB:-brain}
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db-data:

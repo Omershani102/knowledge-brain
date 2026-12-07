@@ -1,0 +1,8 @@
+# Keep secrets, local environments and docs out of the image.
+.env
+.venv
+.git
+**/__pycache__
+tests
+docs
+maintenance

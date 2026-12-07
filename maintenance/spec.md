@@ -170,7 +170,7 @@ How the requirements above are built. Every choice here is recorded with its opt
 
 ### Tables (a sketch; column types are the code chat's call, names and meanings are fixed)
 
-- **`articles`:** `id` (e.g. `kb-024`, primary key), `live_version` (int), `archived` (bool), `archived_at`, `archived_by`.
+- **`articles`:** `id` (e.g. `kb-024`, primary key), `url` (the help-center link the support agent cites; empty for a new article), `live_version` (int), `archived` (bool), `archived_at`, `archived_by`.
 - **`article_versions`:** `article_id`, `version` (primary key together), `title`, `category`, `tags`, `body`, `embedding` (pgvector), `search_text` (Postgres full-text vector), `created_at`, `created_by`, `source` (`seed`, `proposal`, `manual`), `proposal_id` (when the source is a proposal). Rows are never updated or deleted (M-17).
 - **`changes`:** `id` (`CHG-001` or `MAN-001`, primary key), `source` (`feed`, `manual`), `published_at`, `title`, `change_type` (`update`, `new_feature`, `deprecation`), `plans_affected`, `description`, `status` (`received`, `processing`, `processed`, `failed`), `received_at`, `processed_at`, `error_summary` (a fixed, user-safe text; details go to the log only).
 - **`proposals`:** `id`, `change_id`, `article_id` (empty for a new article), `kind` (`update`, `archive`, `new`), `base_version` (empty for a new article), `edits` (for `update`: a list of `{find, replace}`), `new_article` (for `new`: title, category, tags, body), `reason`, `status` (`pending`, `accepted`, `rejected`, `outdated`), `decided_by`, `decided_at`, `decision_reason`, `final_edits` or `final_article` (what the reviewer accepted, when they edited first).
@@ -223,7 +223,7 @@ Code runs the steps; the model makes two narrow decisions inside them.
 
 ## T-7: Initial load (M-1)
 
-On startup, if `articles` is empty: read `data/taskflow-kb-articles.json`, embed all 30 bodies (one batched Voyage call), and insert each article with version 1, `source = seed`, in one transaction. If the table is not empty, do nothing, so later edits are never overwritten.
+On startup, if `articles` is empty: read `data/taskflow-kb-articles.json`, embed all 30 articles (title and body together, one batched Voyage call; accept and manual edit embed new versions the same way), and insert each article with version 1, `source = seed`, in one transaction. If the table is not empty, do nothing, so later edits are never overwritten.
 
 ## T-8: Models per task (D-14)
 

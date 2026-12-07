@@ -1,0 +1,41 @@
+"""The one place settings and secrets are read from.
+
+Values come from the environment or the .env file. pydantic-settings checks their
+types and fails at startup with a clear message if a required one is missing.
+SecretStr keeps secrets out of prints and logs: printing one shows '**********'.
+"""
+
+from functools import lru_cache
+
+from pydantic import SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    # Secrets
+    anthropic_api_key: SecretStr
+    voyage_api_key: SecretStr
+    # A secret too: the URL carries the database password.
+    database_url: SecretStr
+
+    # Models (D-14). Haiku is the cheapest; a task moves to Sonnet only after a measured failure.
+    claude_model: str = "claude-haiku-5-5"
+    # Same model and 1,024 dimensions as ../self project, so its measurements carry over.
+    embedding_model: str = "voyage-3.5"
+    embedding_dimensions: int = 1024
+
+    # Data files, relative to the working directory (the repo root, or /app in the container).
+    articles_path: str = "data/taskflow-kb-articles.json"
+    changes_path: str = "data/taskflow-product-changes.csv"
+
+    # Mock feed (T-6): short enough for a demo, configurable so a grader doesn't wait.
+    feed_interval_seconds: int = 60
+    feed_poll_seconds: int = 30
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Read the settings once, on first use, and reuse them."""
+    return Settings()
