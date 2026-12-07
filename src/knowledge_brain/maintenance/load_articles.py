@@ -15,13 +15,13 @@ from psycopg.rows import DictRow
 from knowledge_brain.embedder import Embedder
 
 
-def article_embedding_text(title: str, body: str) -> str:
+def text_to_embed(title: str, body: str) -> str:
     """The text an article is embedded from. Accept and manual edit must use the same one,
     or a new version would be found by different rules than the version it replaced."""
     return f"{title}\n\n{body}"
 
 
-def load_articles(conn: psycopg.Connection[DictRow], embedder: Embedder, articles_path: Path) -> int:
+def load_articles_if_empty(conn: psycopg.Connection[DictRow], embedder: Embedder, articles_path: Path) -> int:
     """Load the articles if the table is empty. Returns how many were loaded (0 if skipped)."""
     row = conn.execute("SELECT count(*) AS n FROM articles").fetchone()
     if row is not None and row["n"] > 0:
@@ -32,7 +32,7 @@ def load_articles(conn: psycopg.Connection[DictRow], embedder: Embedder, article
     # One batched call for all articles, before the transaction: a slow or failed
     # network call should not hold the database open, and if it fails nothing is written.
     vectors = embedder.embed(
-        [article_embedding_text(a["title"], a["body"]) for a in articles], "document", step="load"
+        [text_to_embed(a["title"], a["body"]) for a in articles], "document", step="load"
     )
 
     # All or nothing: 30 articles or none, never a half-loaded store.

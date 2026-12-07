@@ -172,7 +172,7 @@ How the requirements above are built. Every choice here is recorded with its opt
 
 - **`articles`:** `id` (e.g. `kb-024`, primary key), `url` (the help-center link the support agent cites; empty for a new article), `live_version` (int), `archived` (bool), `archived_at`, `archived_by`.
 - **`article_versions`:** `article_id`, `version` (primary key together), `title`, `category`, `tags`, `body`, `embedding` (pgvector), `search_text` (Postgres full-text vector), `created_at`, `created_by`, `source` (`seed`, `proposal`, `manual`), `proposal_id` (when the source is a proposal). Rows are never updated or deleted (M-17).
-- **`changes`:** `id` (`CHG-001` or `MAN-001`, primary key), `source` (`feed`, `manual`), `published_at`, `title`, `change_type` (`update`, `new_feature`, `deprecation`), `plans_affected`, `description`, `status` (`received`, `processing`, `processed`, `failed`), `received_at`, `processed_at`, `error_summary` (a fixed, user-safe text; details go to the log only).
+- **`changes`:** `id` (`CHG-001` or `MAN-001`, primary key), `source` (`channel`, `manual`), `published_at`, `title`, `change_type` (`update`, `new_feature`, `deprecation`), `plans_affected`, `description`, `status` (`received`, `processing`, `processed`, `failed`), `received_at`, `processed_at`, `error_summary` (a fixed, user-safe text; details go to the log only).
 - **`proposals`:** `id`, `change_id`, `article_id` (empty for a new article), `kind` (`update`, `archive`, `new`), `base_version` (empty for a new article), `edits` (for `update`: a list of `{find, replace}`), `new_article` (for `new`: title, category, tags, body), `reason`, `status` (`pending`, `accepted`, `rejected`, `outdated`), `decided_by`, `decided_at`, `decision_reason`, `final_edits` or `final_article` (what the reviewer accepted, when they edited first).
 - **`gaps`:** `id`, `question`, `asked_at` (M-23).
 - **`model_calls`:** every model and embedding call: `step`, `change_id`, `model`, input, output, tokens, cost, latency, `ok`. ("See first" rule in the root `CLAUDE.md`.)
@@ -216,10 +216,10 @@ Code runs the steps; the model makes two narrow decisions inside them.
 - **Accept an archive:** the same check and lock, then set `archived` and mark the proposal `accepted`.
 - **Manual edit or archive:** in one transaction, lock the article row and check there is no `pending` proposal on it (M-24). If there is, refuse and return the proposal's ID. Otherwise as above, with `source = manual`.
 
-## T-6: The mock feed (M-2, D-13)
+## T-6: The release-notes channel and its listener (M-2, D-13)
 
-- **A mock changelog endpoint** inside the app returns the changes "published so far": the CSV sorted by `published_at`, where change *i* (0-based) is released at app start + *i* × `FEED_INTERVAL_SECONDS` (default 60).
-- **A scheduled job** in the app process calls that endpoint every `FEED_POLL_SECONDS` (default 30) and runs T-3 step 1 for each change returned, then processes the new ones. After a restart the release clock starts again, and changes already recorded are skipped (M-3).
+- **The channel** (`release_notes_channel.py`, endpoint `GET /release-notes`) is a mock changelog inside the app. It returns the changes "published so far": the CSV sorted by `published_at`, where change *i* (0-based) is published at app start + *i* × `RELEASE_NOTES_INTERVAL_SECONDS` (default 60).
+- **The listener** (`channel_listener.py`) runs in the app process and checks that endpoint every `CHANNEL_CHECK_SECONDS` (default 30). It knows only the URL (`release_notes_url`) and the change format, not the four changes, so a real channel needs only a new URL. It runs T-3 step 1 for each change returned, then processes the new ones. After a restart the channel's clock starts again, and changes already recorded are skipped (M-3).
 
 ## T-7: Initial load (M-1)
 

@@ -37,5 +37,7 @@ def test_db_url() -> Iterator[str]:
 def db(test_db_url: str) -> Iterator[psycopg.Connection[DictRow]]:
     with connect(test_db_url) as conn:
         conn.execute("TRUNCATE " + ", ".join(TABLES) + " RESTART IDENTITY CASCADE")
+        # A standalone sequence isn't reset by TRUNCATE, so each test starts again at MAN-001.
+        conn.execute("ALTER SEQUENCE manual_change_number RESTART")
         conn.commit()
         yield conn

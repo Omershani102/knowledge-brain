@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS articles (
 
 CREATE TABLE IF NOT EXISTS changes (
     id             text PRIMARY KEY,              -- 'CHG-001' or 'MAN-001'; the key is what makes "never twice" hold (M-3)
-    source         text NOT NULL CHECK (source IN ('feed', 'manual')),
+    source         text NOT NULL CHECK (source IN ('channel', 'manual')),
     published_at   timestamptz NOT NULL,
     title          text NOT NULL,
     change_type    text NOT NULL CHECK (change_type IN ('update', 'new_feature', 'deprecation')),
@@ -27,6 +27,10 @@ CREATE TABLE IF NOT EXISTS changes (
     processed_at   timestamptz,
     error_summary  text                           -- fixed, user-safe text; details go to the log only
 );
+
+-- Numbers for manual changes (MAN-001, MAN-002, ...). A sequence hands out each number
+-- once, even to two forms sent at the same moment; counting rows could give both the same.
+CREATE SEQUENCE IF NOT EXISTS manual_change_number;
 
 CREATE TABLE IF NOT EXISTS proposals (
     id              integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

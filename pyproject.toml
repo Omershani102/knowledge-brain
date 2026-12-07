@@ -7,9 +7,12 @@ authors = [
 ]
 requires-python = ">=3.13"
 dependencies = [
+    "fastapi>=0.165.2",
+    "httpx>=0.29.0",
     "pgvector>=0.5.1",
     "psycopg[binary]>=3.3.9",
     "pydantic-settings>=2.16.4",
+    "uvicorn[standard]>=0.56.0",
     "voyageai>=0.6.1",
 ]
 

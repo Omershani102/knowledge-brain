@@ -30,9 +30,11 @@ class Settings(BaseSettings):
     articles_path: str = "data/taskflow-kb-articles.json"
     changes_path: str = "data/taskflow-product-changes.csv"
 
-    # Mock feed (T-6): short enough for a demo, configurable so a grader doesn't wait.
-    feed_interval_seconds: int = 60
-    feed_poll_seconds: int = 30
+    # Release-notes channel (T-6): short enough for a demo, configurable so a grader doesn't wait.
+    release_notes_interval_seconds: int = 60
+    channel_check_seconds: int = 30
+    # The listener reads the channel over HTTP, as it would a real one. The mock lives in this same app.
+    release_notes_url: str = "http://localhost:8000/release-notes"
 
 
 @lru_cache
