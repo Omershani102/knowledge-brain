@@ -6,6 +6,7 @@ SecretStr keeps secrets out of prints and logs: printing one shows '**********'.
 """
 
 from functools import lru_cache
+from typing import Literal
 
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -25,6 +26,11 @@ class Settings(BaseSettings):
     # Same model and 1,024 dimensions as ../self project, so its measurements carry over.
     embedding_model: str = "voyage-3.5"
     embedding_dimensions: int = 1024
+
+    # Finding affected articles (D-20, measured in docs/evals.md): meaning and words
+    # combined, top 10. The only setting that found every expected article with a margin.
+    search_method: Literal["semantic", "keyword", "hybrid"] = "hybrid"
+    search_k: int = 10
 
     # Data files, relative to the working directory (the repo root, or /app in the container).
     articles_path: str = "data/taskflow-kb-articles.json"
