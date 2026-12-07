@@ -21,14 +21,14 @@ import psycopg
 from psycopg.rows import DictRow
 from psycopg.types.json import Jsonb
 
-from knowledge_brain.config import get_settings
-from knowledge_brain.db import connect
-from knowledge_brain.embedder import Embedder
+from knowledge_brain.core.config import get_settings
+from knowledge_brain.core.db import connect
+from knowledge_brain.core.embedder import Embedder
 from knowledge_brain.maintenance.decide import DecideAnswer, DecisionError, decide
 from knowledge_brain.maintenance.draft import EditError, FormatError, draft_new_article, draft_update
 from knowledge_brain.maintenance.find_candidates import Candidate, find_candidates
 from knowledge_brain.maintenance.receive_changes import ProductChange, claim_change
-from knowledge_brain.model_client import ModelClient, ModelError
+from knowledge_brain.core.model_client import ModelClient, ModelError
 
 log = logging.getLogger("knowledge_brain.process")
 

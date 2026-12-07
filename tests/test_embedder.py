@@ -7,8 +7,8 @@ import psycopg
 import pytest
 from psycopg.rows import DictRow
 
-from knowledge_brain.call_log import CallLog
-from knowledge_brain.embedder import VoyageEmbedder
+from knowledge_brain.core.call_log import CallLog
+from knowledge_brain.core.embedder import VoyageEmbedder
 
 
 class StubVoyageClient:

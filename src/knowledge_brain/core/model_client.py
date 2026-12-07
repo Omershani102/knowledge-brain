@@ -14,8 +14,8 @@ from typing import Protocol, TypeVar
 import anthropic
 from pydantic import BaseModel
 
-from knowledge_brain.call_log import CallLog, CallRecord
-from knowledge_brain.config import get_settings
+from knowledge_brain.core.call_log import CallLog, CallRecord
+from knowledge_brain.core.config import get_settings
 
 Output = TypeVar("Output", bound=BaseModel)
 

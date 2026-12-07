@@ -40,6 +40,8 @@ Then measure, and log the decision.
 
 ## Topic map
 
+- **Code layout** (`src/knowledge_brain/`, D-28): `core/` (shared infrastructure and the live-articles contract), `maintenance/` (write side), `support_agent/` (read side), `app/` (web app and screens). `tests/test_boundaries.py` enforces who may import whom.
+
 - `docs/product-spec.md`: users, overview and entities, shared by all topics.
 - `maintenance/`: the write side. `spec.md` holds a product-spec draft; its technical design and its `CLAUDE.md` are not written yet.
 - **Support agent:** not started.

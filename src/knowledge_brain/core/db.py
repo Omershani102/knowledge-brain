@@ -6,7 +6,7 @@ import psycopg
 from pgvector.psycopg import register_vector
 from psycopg.rows import DictRow, dict_row
 
-from knowledge_brain.config import get_settings
+from knowledge_brain.core.config import get_settings
 
 SCHEMA_PATH = Path(__file__).with_name("schema.sql")
 

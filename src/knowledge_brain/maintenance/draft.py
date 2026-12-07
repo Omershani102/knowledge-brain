@@ -22,7 +22,7 @@ from knowledge_brain.maintenance.prompts import (
     build_new_article_user_prompt,
 )
 from knowledge_brain.maintenance.receive_changes import ProductChange
-from knowledge_brain.model_client import ModelClient
+from knowledge_brain.core.model_client import ModelClient
 
 
 class Edit(BaseModel):

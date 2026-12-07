@@ -3,7 +3,7 @@
 import psycopg
 from psycopg.rows import DictRow
 
-from knowledge_brain.db import init_db
+from knowledge_brain.core.db import init_db
 
 
 def test_schema_can_be_applied_twice(test_db_url: str) -> None:

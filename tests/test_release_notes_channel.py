@@ -10,7 +10,7 @@ from psycopg.rows import DictRow
 
 from knowledge_brain.maintenance.channel_listener import check_channel_once
 from knowledge_brain.maintenance.release_notes_channel import read_release_notes_file, published_so_far
-from knowledge_brain.web_app import create_app
+from knowledge_brain.app.web_app import create_app
 
 DATA = Path(__file__).parent.parent / "data"
 START = datetime(2026, 12, 7, 12, 0, tzinfo=UTC)

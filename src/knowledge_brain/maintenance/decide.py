@@ -19,7 +19,7 @@ from pydantic import BaseModel
 from knowledge_brain.maintenance.find_candidates import Candidate
 from knowledge_brain.maintenance.prompts import build_decide_system_prompt, build_decide_user_prompt
 from knowledge_brain.maintenance.receive_changes import ProductChange
-from knowledge_brain.model_client import ModelClient
+from knowledge_brain.core.model_client import ModelClient
 
 Action = Literal["update", "archive", "none"]
 

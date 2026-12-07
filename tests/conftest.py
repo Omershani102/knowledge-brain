@@ -12,8 +12,8 @@ from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
 from psycopg.rows import DictRow
 
-from knowledge_brain.config import get_settings
-from knowledge_brain.db import connect, init_db
+from knowledge_brain.core.config import get_settings
+from knowledge_brain.core.db import connect, init_db
 
 TEST_DB_NAME = "brain_test"
 TABLES = ["model_calls", "gaps", "article_versions", "proposals", "changes", "articles"]

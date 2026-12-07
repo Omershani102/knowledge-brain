@@ -12,15 +12,15 @@ from pathlib import Path
 
 from fastapi import FastAPI
 
-from knowledge_brain.config import get_settings
-from knowledge_brain.db import connect, init_db
-from knowledge_brain.embedder import Embedder, build_embedder
+from knowledge_brain.core.config import get_settings
+from knowledge_brain.core.db import connect, init_db
+from knowledge_brain.core.embedder import Embedder, build_embedder
 from knowledge_brain.maintenance.channel_listener import ChannelListener, fetch_from_url
 from knowledge_brain.maintenance.load_articles import load_articles_if_empty
 from knowledge_brain.maintenance.process_change import process_received_changes
 from knowledge_brain.maintenance.release_notes_channel import read_release_notes_file, published_so_far
 from knowledge_brain.maintenance.receive_changes import ManualChangeForm, ProductChange, save_manual_change
-from knowledge_brain.model_client import ModelClient, build_model_client
+from knowledge_brain.core.model_client import ModelClient, build_model_client
 
 log = logging.getLogger("knowledge_brain")
 

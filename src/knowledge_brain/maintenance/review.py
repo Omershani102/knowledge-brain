@@ -17,8 +17,8 @@ import psycopg
 from psycopg.rows import DictRow
 from psycopg.types.json import Jsonb
 
-from knowledge_brain.db import connect
-from knowledge_brain.embedder import Embedder
+from knowledge_brain.core.db import connect
+from knowledge_brain.core.embedder import Embedder
 from knowledge_brain.maintenance.draft import Edit, apply_edits
 from knowledge_brain.maintenance.load_articles import text_to_embed
 

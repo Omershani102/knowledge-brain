@@ -9,8 +9,8 @@ from typing import Any, Literal, Protocol
 
 import voyageai
 
-from knowledge_brain.call_log import CallLog, CallRecord
-from knowledge_brain.config import get_settings
+from knowledge_brain.core.call_log import CallLog, CallRecord
+from knowledge_brain.core.config import get_settings
 
 # Voyage embeds a stored text as a 'document' and a search text as a 'query',
 # so a question lands close to the passage that answers it, not to similar questions.

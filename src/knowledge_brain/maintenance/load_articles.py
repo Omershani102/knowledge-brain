@@ -12,7 +12,7 @@ from typing import Any
 import psycopg
 from psycopg.rows import DictRow
 
-from knowledge_brain.embedder import Embedder
+from knowledge_brain.core.embedder import Embedder
 
 
 def text_to_embed(title: str, body: str) -> str:

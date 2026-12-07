@@ -2,7 +2,7 @@
 
 import hashlib
 
-from knowledge_brain.embedder import InputType
+from knowledge_brain.core.embedder import InputType
 
 DIMENSIONS = 1024
 
@@ -40,7 +40,7 @@ class FakeModel:
         self.prompts: list[str] = []
 
     def ask(self, *, step: str, system: str, prompt: str, output_type: type, change_id: str | None = None) -> object:
-        from knowledge_brain.model_client import ModelError
+        from knowledge_brain.core.model_client import ModelError
 
         self.prompts.append(prompt)
         if self.fail_on_call is not None and len(self.prompts) == self.fail_on_call:

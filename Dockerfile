@@ -13,4 +13,4 @@ COPY src ./src
 COPY data ./data
 RUN uv sync --frozen --no-dev
 
-CMD ["uv", "run", "--no-sync", "python", "-m", "knowledge_brain.main"]
+CMD ["uv", "run", "--no-sync", "python", "-m", "knowledge_brain.app.main"]

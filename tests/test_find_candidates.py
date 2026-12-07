@@ -5,13 +5,8 @@ import pytest
 from fake_services import DIMENSIONS, FakeEmbedder
 from psycopg.rows import DictRow
 
-from knowledge_brain.maintenance.find_candidates import (
-    SearchMethod,
-    find_candidates,
-    keyword_search,
-    rrf_merge,
-    semantic_search,
-)
+from knowledge_brain.core.search import SearchMethod, keyword_search, rrf_merge, semantic_search
+from knowledge_brain.maintenance.find_candidates import find_candidates
 
 
 def vector_at(index: int) -> list[float]:

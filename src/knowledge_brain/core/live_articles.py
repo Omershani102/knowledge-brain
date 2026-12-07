@@ -1,4 +1,4 @@
-"""What the support agent may read (maintenance/spec.md M-21, M-23).
+"""The live-articles contract: what the support agent may read (maintenance/spec.md M-21, M-23).
 
 The contract between the two sides: every read goes through the live_articles view, so the
 agent sees only the live version of articles that are not archived, and never a draft or a
@@ -11,8 +11,8 @@ from datetime import datetime
 import psycopg
 from psycopg.rows import DictRow
 
-from knowledge_brain.embedder import Embedder
-from knowledge_brain.maintenance.find_candidates import SearchMethod, search
+from knowledge_brain.core.embedder import Embedder
+from knowledge_brain.core.search import SearchMethod, search
 
 
 @dataclass(frozen=True)

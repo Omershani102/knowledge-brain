@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 import psycopg
 from psycopg.rows import DictRow
 
-from knowledge_brain.db import connect
+from knowledge_brain.core.db import connect
 from knowledge_brain.maintenance.receive_changes import ProductChange, claim_change, record_change
 
 CHG_001 = ProductChange(

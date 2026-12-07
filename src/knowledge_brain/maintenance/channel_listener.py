@@ -14,7 +14,7 @@ from typing import Any
 import httpx
 from pydantic import ValidationError
 
-from knowledge_brain.db import connect
+from knowledge_brain.core.db import connect
 from knowledge_brain.maintenance.receive_changes import ProductChange, record_change
 
 log = logging.getLogger("knowledge_brain.channel")

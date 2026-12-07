@@ -9,7 +9,7 @@ from fake_services import FakeEmbedder
 from fastapi.testclient import TestClient
 from psycopg.rows import DictRow
 
-from knowledge_brain.web_app import create_app
+from knowledge_brain.app.web_app import create_app
 
 ARTICLES_PATH = Path(__file__).parent.parent / "data" / "taskflow-kb-articles.json"
 
