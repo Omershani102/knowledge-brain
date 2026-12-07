@@ -1,5 +1,5 @@
 """Processing a change end to end with a fake model and embedder: tests Prop-1 to Prop-8,
-Prop-10, Recv-6 and Block-1 to Block-6 from maintenance/spec.md, plus the new-article format check."""
+Prop-10, Recv-6, Block-1 to Block-8 and NotRel-1, NotRel-2 from maintenance/spec.md, plus the new-article format check."""
 
 import json
 from datetime import UTC, date, datetime
@@ -14,6 +14,9 @@ from knowledge_brain.maintenance.decide import ArticleDecision, DecideAnswer
 from knowledge_brain.maintenance.draft import DraftEdits, Edit, NewArticleDraft, format_problems
 from knowledge_brain.maintenance.process_change import (
     FAILED_SUMMARY,
+    blocked_changes,
+    changes_waiting_for,
+    mark_not_relevant,
     process_change,
     process_received_changes,
     retry_change,
@@ -371,3 +374,62 @@ def test_block_6_after_the_blocking_proposal_is_accepted_retry_drafts_on_the_new
     assert blocked_row(setup) == {"status": "processed", "blocked_by": None, "error_summary": None}
     [p] = own_proposals(setup)
     assert p["base_version"] == 2
+
+
+# ---------------------------------------------------------------------------
+# Block-7, Block-8 (M-28) and NotRel-1, NotRel-2 (M-29): showing blocked changes, closing one.
+
+
+def test_block_7_blocked_changes_lists_the_blockers_and_becomes_ready(
+    setup: psycopg.Connection[DictRow], test_db_url: str
+) -> None:
+    earlier = add_pending(setup, "kb-1")
+    run(setup, test_db_url, FakeModel([answer(UPDATE_1, NONE_2)]))
+
+    [blocked] = blocked_changes(setup)
+    assert (blocked.change_id, blocked.ready) == ("CHG-T1", False)
+    assert [(b.proposal_id, b.article_id, b.change_id) for b in blocked.blockers] == [(earlier, "kb-1", "CHG-T0")]
+
+    setup.execute("UPDATE proposals SET status = 'rejected' WHERE id = %s", (earlier,))
+    setup.commit()
+    assert blocked_changes(setup)[0].ready
+
+
+def test_block_8_changes_waiting_for_a_proposal(setup: psycopg.Connection[DictRow], test_db_url: str) -> None:
+    earlier = add_pending(setup, "kb-1")
+    other = add_pending(setup, "kb-2")
+    run(setup, test_db_url, FakeModel([answer(UPDATE_1, NONE_2)]))
+    setup.commit()
+
+    assert changes_waiting_for(setup, earlier) == ["CHG-T1"]
+    assert changes_waiting_for(setup, other) == []
+
+
+def test_notrel_1_a_blocked_change_marked_not_relevant_is_closed_without_the_model(
+    setup: psycopg.Connection[DictRow], test_db_url: str
+) -> None:
+    add_pending(setup, "kb-1")
+    run(setup, test_db_url, FakeModel([answer(UPDATE_1, NONE_2)]))
+
+    assert mark_not_relevant(test_db_url, "CHG-T1", "omer", "CHG-001 was edited to 1,500 already")
+
+    setup.commit()
+    row = setup.execute("SELECT status, closed_by, closed_at, closed_reason, blocked_by FROM changes WHERE id = 'CHG-T1'").fetchone()
+    assert row is not None
+    assert (row["status"], row["closed_by"], row["closed_reason"], row["blocked_by"]) == (
+        "not_relevant", "omer", "CHG-001 was edited to 1,500 already", None,
+    )
+    assert row["closed_at"] is not None
+    assert blocked_changes(setup) == []
+    model = FakeModel([])
+    assert not retry_change(test_db_url, FakeEmbedder(), model, "CHG-T1")
+    assert model.prompts == [] and own_proposals(setup) == []
+
+
+def test_notrel_2_a_processed_change_cant_be_marked_not_relevant(
+    setup: psycopg.Connection[DictRow], test_db_url: str
+) -> None:
+    assert run(setup, test_db_url, FakeModel([answer(UPDATE_1, NONE_2), EDITS_1]))
+
+    assert not mark_not_relevant(test_db_url, "CHG-T1", "omer")
+    assert change_row(setup)["status"] == "processed"

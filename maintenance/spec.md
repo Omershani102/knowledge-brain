@@ -1,6 +1,6 @@
 # Maintenance spec: keeping the articles up to date
 
-**Status:** product spec approved (2026-12-06). Technical spec approved (2026-12-06), see "Technical spec" at the end. Tests: code tests approved (2026-12-06); the answer key is approved for CHG-001 and CHG-002, open for CHG-003 and CHG-004. Questions 3 and 6 closed on 2026-12-07 (M-26, D-23); its tests Block-1 to Block-6 were approved and pass. Still open: question 4 (when learning is built).
+**Status:** product spec approved (2026-12-06). Technical spec approved (2026-12-06), see "Technical spec" at the end. Tests: code tests approved (2026-12-06); the answer key is approved for CHG-001 and CHG-002, open for CHG-003 and CHG-004. Questions 3 and 6 closed on 2026-12-07 (M-26, D-23); its tests Block-1 to Block-6 were approved and pass. M-28 and M-29 added 2026-12-07 (D-27), tests Block-7, Block-8, NotRel-1, NotRel-2. Still open: question 4 (when learning is built).
 
 The order for this part: product spec → technical spec → tests → code. Each step is approved by the user before the next one starts. The users, overview and entities are in `docs/product-spec.md`; read it first.
 
@@ -45,6 +45,8 @@ Each requirement has an ID, so every test can name the requirement it proves.
 - **M-25:** Only articles that are not archived are considered. A change never proposes to restore an archived article (see L-6).
 - **M-9:** Every proposal states why it was made and which change triggered it.
 - **M-26:** An article never has two pending proposals. If a change needs to update or archive an article that already has a pending proposal from another change, the whole change waits: no proposal of it is saved (M-5), and it is marked blocked. The reviewer sees which articles and which proposals block it, with links. Once all of those are accepted or rejected, the reviewer retries the change, and it is processed against the articles as they are then. A new-article proposal blocks nothing, and an article the change leaves untouched doesn't block it. Example: CHG-004 corrects CHG-001; while CHG-001's proposals wait, CHG-004 is blocked; after they are accepted, CHG-004 is drafted on articles that already say 1,000 and 50,000.
+- **M-28:** Blocking is shown where the reviewer works, in both directions. A blocked change shows the proposals it waits for, with links. A pending proposal that blocks other changes says so ("1 change waits for this proposal: CHG-003"), so the reviewer handles it first. Blocked changes are listed at the top of the review queue. Once none of a blocked change's blockers is still pending, it is shown as ready: "CHG-003 is no longer blocked", with two actions, Retry (M-26) or Not relevant (M-29). Blocking can chain through one article (CHG-003 waited on CHG-001, then on CHG-004), so a change can be ready, retried and blocked again.
+- **M-29:** A blocked or failed change can be marked Not relevant, with an optional reason: no model call, no proposals, and it leaves the queue. For when an accepted proposal already did what the change asked (e.g. CHG-001 was edited to 1,500 before accepting, so CHG-004 has nothing left to do), or the change itself is worded wrong; then a corrected change is sent through the manual form (M-4). The change's own text is never edited: it is the record of what was published.
 - **M-10:** Moved to Later (L-1).
 
 ### Review
@@ -172,7 +174,7 @@ How the requirements above are built. Every choice here is recorded with its opt
 
 - **`articles`:** `id` (e.g. `kb-024`, primary key), `url` (the help-center link the support agent cites; empty for a new article), `live_version` (int), `archived` (bool), `archived_at`, `archived_by`.
 - **`article_versions`:** `article_id`, `version` (primary key together), `title`, `category`, `tags`, `body`, `embedding` (pgvector), `search_text` (Postgres full-text vector), `created_at`, `created_by`, `source` (`seed`, `proposal`, `manual`), `proposal_id` (when the source is a proposal). Rows are never updated or deleted (M-17).
-- **`changes`:** `id` (`CHG-001` or `MAN-001`, primary key), `source` (`channel`, `manual`), `published_at`, `title`, `change_type` (`update`, `new_feature`, `deprecation`), `plans_affected`, `description`, `status` (`received`, `processing`, `processed`, `failed`, `blocked`), `received_at`, `processed_at`, `error_summary` (a fixed, user-safe text; details go to the log only), `blocked_by` (the IDs of the pending proposals that block the change, M-26; empty otherwise).
+- **`changes`:** `id` (`CHG-001` or `MAN-001`, primary key), `source` (`channel`, `manual`), `published_at`, `title`, `change_type` (`update`, `new_feature`, `deprecation`), `plans_affected`, `description`, `status` (`received`, `processing`, `processed`, `failed`, `blocked`, `not_relevant`), `received_at`, `processed_at`, `error_summary` (a fixed, user-safe text; details go to the log only), `blocked_by` (the IDs of the pending proposals that block the change, M-26; empty otherwise), `closed_by`, `closed_at`, `closed_reason` (who marked it Not relevant, when and why, M-29).
 - **`proposals`:** `id`, `change_id`, `article_id` (empty for a new article), `kind` (`update`, `archive`, `new`), `base_version` (empty for a new article), `edits` (for `update`: a list of `{find, replace}`), `new_article` (for `new`: title, category, tags, body), `open_questions` (for `new`: what the change doesn't say, M-27; may be empty), `reason`, `status` (`pending`, `accepted`, `rejected`, `outdated`), `decided_by`, `decided_at`, `decision_reason`, `final_edits` or `final_article` (what the reviewer accepted, when they edited first).
 - **`gaps`:** `id`, `question`, `asked_at` (M-23).
 - **`model_calls`:** every model and embedding call: `step`, `change_id`, `model`, input, output, tokens, cost, latency, `ok`. ("See first" rule in the root `CLAUDE.md`.)
@@ -205,6 +207,8 @@ Code runs the steps; the model makes two narrow decisions inside them.
 6. **Validate.** Each `find` must appear exactly once in the base version's body, and edits must not overlap. Otherwise the step fails.
 7. **Save, together.** In one transaction: lock the rows of the articles to update or archive, run the check of step 4b again (a proposal may have appeared during the model calls; if so, the change becomes `blocked` and nothing is saved), insert all proposals (`pending`, with `base_version` = the article's live version) and set the change to `processed`. If anything in steps 3 to 7 fails, nothing is saved and the change is set to `failed` with a fixed error summary (M-5). "Retry" sets it back to `processing` and runs steps 3 to 7 again.
 8. **Retry a blocked change.** Allowed only when none of its `blocked_by` proposals is still `pending`; otherwise refused with no model call, and the reviewer is shown which ones still wait. When allowed: clear `blocked_by`, set `blocked` → `processing` in one statement (like the claim in step 2), and run steps 3 to 7. Search and the decision run again, because the articles have changed.
+9. **Not relevant (M-29).** In one statement, `blocked` or `failed` → `not_relevant`, with `closed_by`, `closed_at` and the optional `closed_reason`; refused from any other status. Nothing else is written and no model is called.
+10. **What the reviewer UI reads (M-28).** `blocked_changes()`: every blocked change with its blocking proposals (ID, article, change) and `ready` = none of them still pending. `changes_waiting_for(proposal_id)`: the blocked changes that list this proposal in `blocked_by`. Both read the tables only.
 
 ## T-4: Edit format (D-12)
 
@@ -278,6 +282,10 @@ Written before the code. Each test names the requirement it proves. Two kinds:
 - **Block-4 (M-26):** a pending proposal on kb-024 appears between the decide call and the save; the save blocks the change and saves nothing.
 - **Block-5 (M-26):** retrying a blocked change while its blocking proposal is still pending is refused, with no model call, and the change stays `blocked`.
 - **Block-6 (M-26):** after the blocking proposal is accepted, retry processes the change; its proposal's `base_version` is the new live version.
+- **Block-7 (M-28):** `blocked_changes()` lists a blocked change with its blocking proposal (ID, article, change) and `ready` false; after that proposal is rejected, `ready` is true.
+- **Block-8 (M-28):** `changes_waiting_for(proposal_id)` returns the changes blocked by that proposal, and nothing for a proposal that blocks nothing.
+- **NotRel-1 (M-29):** a blocked change marked Not relevant becomes `not_relevant` with who, when and the reason, with no model call; it is no longer in `blocked_changes()`, and Retry on it is refused.
+- **NotRel-2 (M-29):** a processed change can't be marked Not relevant; nothing changes.
 
 ### Review (no model; fake embedder)
 

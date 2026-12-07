@@ -236,6 +236,66 @@ def retry_change(database_url: str | None, embedder: Embedder, model: ModelClien
     return process_change(database_url, embedder, model, change_id)
 
 
+def mark_not_relevant(database_url: str | None, change_id: str, who: str, reason: str | None = None) -> bool:
+    """Close a blocked or failed change without processing it (M-29). No model call. Returns True if closed."""
+    with connect(database_url) as conn, conn.transaction():
+        row = conn.execute(
+            """
+            UPDATE changes SET status = 'not_relevant', closed_by = %s, closed_at = now(), closed_reason = %s,
+                blocked_by = NULL, error_summary = NULL
+            WHERE id = %s AND status IN ('blocked', 'failed')
+            RETURNING id
+            """,
+            (who, reason, change_id),
+        ).fetchone()
+    return row is not None
+
+
+@dataclass(frozen=True)
+class Blocker:
+    proposal_id: int
+    article_id: str | None
+    change_id: str
+    status: str  # 'pending' while it still blocks
+
+
+@dataclass(frozen=True)
+class BlockedChange:
+    change_id: str
+    title: str
+    blockers: list[Blocker]
+
+    @property
+    def ready(self) -> bool:
+        """No blocker is still pending: show "no longer blocked", with Retry or Not relevant (M-28)."""
+        return all(b.status != "pending" for b in self.blockers)
+
+
+def blocked_changes(conn: psycopg.Connection[DictRow]) -> list[BlockedChange]:
+    """Every blocked change and what blocks it, oldest first (M-28). For the review queue."""
+    changes = conn.execute(
+        "SELECT id, title, blocked_by FROM changes WHERE status = 'blocked' ORDER BY published_at"
+    ).fetchall()
+    result: list[BlockedChange] = []
+    for change in changes:
+        rows = conn.execute(
+            "SELECT id, article_id, change_id, status FROM proposals WHERE id = ANY(%s) ORDER BY id",
+            (change["blocked_by"] or [],),
+        ).fetchall()
+        blockers = [Blocker(r["id"], r["article_id"], r["change_id"], r["status"]) for r in rows]
+        result.append(BlockedChange(change["id"], change["title"], blockers))
+    return result
+
+
+def changes_waiting_for(conn: psycopg.Connection[DictRow], proposal_id: int) -> list[str]:
+    """The blocked changes this proposal blocks, so its screen can say "1 change waits for this" (M-28)."""
+    rows = conn.execute(
+        "SELECT id FROM changes WHERE status = 'blocked' AND %s = ANY(blocked_by) ORDER BY published_at",
+        (proposal_id,),
+    ).fetchall()
+    return [row["id"] for row in rows]
+
+
 def process_received_changes(database_url: str | None, embedder: Embedder, model: ModelClient) -> list[str]:
     """Claim and process every change waiting in 'received', oldest first. Returns the IDs processed.
 
