@@ -17,8 +17,10 @@ from knowledge_brain.db import connect, init_db
 from knowledge_brain.embedder import Embedder, build_embedder
 from knowledge_brain.maintenance.channel_listener import ChannelListener, fetch_from_url
 from knowledge_brain.maintenance.load_articles import load_articles_if_empty
+from knowledge_brain.maintenance.process_change import process_received_changes
 from knowledge_brain.maintenance.release_notes_channel import read_release_notes_file, published_so_far
 from knowledge_brain.maintenance.receive_changes import ManualChangeForm, ProductChange, save_manual_change
+from knowledge_brain.model_client import ModelClient, build_model_client
 
 log = logging.getLogger("knowledge_brain")
 
@@ -40,6 +42,7 @@ def create_app(
     articles_path: Path | None = None,
     changes_path: Path | None = None,
     listen_to_channel: bool = True,
+    model: ModelClient | None = None,
 ) -> FastAPI:
     settings = get_settings()
     path = articles_path or Path(settings.articles_path)
@@ -52,17 +55,25 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         try:
-            prepare_database(database_url, embedder or build_embedder(), path)
+            the_embedder = embedder or build_embedder()
+            prepare_database(database_url, the_embedder, path)
         except Exception as exc:
             # Type only: driver and SDK messages can carry hosts or URLs.
             log.error("Startup failed (%s). Check that the database is up and the keys in .env are set.", type(exc).__name__)
             raise
         # Tests turn the listener off and call check_channel_once themselves, so nothing runs behind their back.
-        listener = ChannelListener(database_url, fetch_from_url(settings.release_notes_url), settings.channel_check_seconds)
+        listener = None
         if listen_to_channel:
+            the_model = model or build_model_client()
+            listener = ChannelListener(
+                database_url,
+                fetch_from_url(settings.release_notes_url),
+                settings.channel_check_seconds,
+                process=lambda: process_received_changes(database_url, the_embedder, the_model),
+            )
             listener.start()
         yield
-        if listen_to_channel:
+        if listener is not None:
             listener.stop()
 
     app = FastAPI(title="Knowledge Brain", lifespan=lifespan)

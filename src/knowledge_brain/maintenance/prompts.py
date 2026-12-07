@@ -332,3 +332,123 @@ def build_draft_user_prompt(
     parts.append(f"Today is {today.isoformat()}.")
     parts.append("Write the edits for this article, following <how_to_draft>.")
     return "\n\n".join(parts)
+
+
+# ---------------------------------------------------------------------------
+# Draft a new article (T-3 step 5). The format rules match the 30 existing articles,
+# and draft.check_article_format checks the same rules in code after the call.
+
+NEW_ARTICLE_TASK = (
+    "Write one new help-center article that explains a product change no existing article covers.\n\n"
+    "You keep the help center of TaskFlow, a work-management product, accurate when the product changes."
+)
+
+NEW_ARTICLE_CONTEXT = """<context>
+Internal support agents answer customer questions only from these articles, so the article must let an agent answer: what is it, who gets it (which plans), and how do I use it. A person on the enablement team reads the whole article before it goes live. It must look exactly like the existing articles, because agents and customers read them side by side.
+</context>"""
+
+NEW_ARTICLE_FORMAT = """<article_format>
+- title: sentence case, 3 to 80 characters, no full stop at the end, no Markdown. Usually a task ("Set dependencies between items") or the feature's name ("Automation Run History"). Not the same as an existing title.
+- category: exactly one of: Boards, Views, Automations, Integrations, Plans & Billing.
+- tags: 3 to 6 tags, lowercase, each one to three words, letters and digits only, no repeats.
+- body: Markdown, 80 to 250 words, in this style:
+  - Start with one or two plain sentences that say what the feature is and why to use it. No heading before them.
+  - No # headings. A section starts with a bold line, e.g. "**Who can use it**", followed by its text on the next line.
+  - Steps are a numbered list starting at 1: "1. ", "2. ", ...
+  - Options or facts are a list with "- ".
+  - Names on screen are bold: **Automate**, **Run history**. A menu path uses " > ": **Automate > Run history**.
+  - No links, URLs, HTML, code blocks, tables or emoji.
+  - Every ** that opens bold text closes it on the same line.
+</article_format>"""
+
+NEW_ARTICLE_RULES = """<content_rules>
+- Use only facts from the change: plans, limits, dates, menu paths and names. Never invent a number, a step or a setting the change doesn't state.
+- Cover what it is, who gets it, and how to open and use it. If the change states limits or retention, include them.
+- Don't repeat what an existing article already explains; this article is about the new thing.
+- Choose the category of the existing articles closest in topic.
+</content_rules>"""
+
+NEW_ARTICLE_STEPS = """<how_to_write>
+1. Read the change and note: what it is, which plans, where to open it, what it shows or does, any limits.
+2. Look at the existing titles and categories; pick the category and a title that doesn't repeat one.
+3. Write the body in the format above, using only those facts.
+4. Check every rule in <article_format> before answering.
+5. Write the reason: one sentence on why this article is needed.
+</how_to_write>"""
+
+NEW_ARTICLE_OUTPUT_RULES = """<output_rules>
+- title, category, tags, body: as in <article_format>.
+- reason: one plain sentence for the reviewer.
+</output_rules>"""
+
+NEW_ARTICLE_EXAMPLE = """<examples>
+Here is an example input with an ideal output, and why it is right.
+
+<example>
+<sample_input>
+<change>New: Workload view shows each person's assigned items across all boards, so managers can rebalance work. Open it from Views > Workload. Hover over a person to see their items for the week. Available on Pro and Enterprise.</change>
+</sample_input>
+<ideal_output>
+title: Use the Workload view
+category: Views
+tags: ["workload", "views", "people", "planning"]
+body:
+The Workload view shows how many items each person is assigned across all your boards, so managers can see who is overloaded and rebalance work.
+
+**Who can use it**
+The Workload view is available on the Pro and Enterprise plans.
+
+**Open the Workload view**
+
+1. Open any board.
+2. Click **Views > Workload**.
+
+**What you see**
+
+- One row per person, with their assigned items across all boards
+- Hover over a person to see their items for the week
+
+To move work to someone else, open the item and change the person in its People column.
+reason: Workload view is a new view and no article explains what it is, who gets it, or how to open it.
+</ideal_output>
+Why this is right: it starts with what the feature is and why, then who gets it, then how to open and use it; every fact comes from the change; the format matches the help center: bold section lines, a numbered list for steps, a dash list for facts, bold names on screen, no headings or links.
+</example>
+</examples>"""
+
+
+def build_new_article_system_prompt() -> str:
+    """Fixed text, identical on every call."""
+    return "\n\n".join(
+        [
+            NEW_ARTICLE_TASK,
+            NEW_ARTICLE_CONTEXT,
+            NEW_ARTICLE_FORMAT,
+            NEW_ARTICLE_RULES,
+            NEW_ARTICLE_STEPS,
+            NEW_ARTICLE_OUTPUT_RULES,
+            DECIDE_DATA_RULES,
+            NEW_ARTICLE_EXAMPLE,
+        ]
+    )
+
+
+def build_new_article_user_prompt(
+    existing: list[tuple[str, str, str]],
+    change_title: str,
+    change_description: str,
+    change_type: str,
+    plans: list[str],
+    published: date,
+    today: date,
+    why_needed: str,
+) -> str:
+    """The existing articles (id, title, category), the change, and why the decide step asked for an article."""
+    listing = "\n".join(f"- {article_id} | {title} | {category}" for article_id, title, category in existing)
+    return (
+        f"<existing_articles>\n{listing}\n</existing_articles>\n\n"
+        f'<change type="{change_type}" plans="{", ".join(plans)}" published="{published.isoformat()}">\n'
+        f"Title: {change_title}\n{change_description}\n</change>\n\n"
+        f"<why_a_new_article>{why_needed}</why_a_new_article>\n\n"
+        f"Today is {today.isoformat()}.\n\n"
+        "Write the new article, following <how_to_write>."
+    )

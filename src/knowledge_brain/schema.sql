@@ -22,10 +22,11 @@ CREATE TABLE IF NOT EXISTS changes (
     plans_affected text[] NOT NULL,
     description    text NOT NULL,
     status         text NOT NULL DEFAULT 'received'
-                   CHECK (status IN ('received', 'processing', 'processed', 'failed')),
+                   CHECK (status IN ('received', 'processing', 'processed', 'failed', 'blocked')),
     received_at    timestamptz NOT NULL DEFAULT now(),
     processed_at   timestamptz,
-    error_summary  text                           -- fixed, user-safe text; details go to the log only
+    error_summary  text,                          -- fixed, user-safe text; details go to the log only
+    blocked_by     integer[]                      -- pending proposals that block this change (M-26); empty otherwise
 );
 
 -- Numbers for manual changes (MAN-001, MAN-002, ...). A sequence hands out each number

@@ -2,7 +2,8 @@
 
 It reads the channel over HTTP, as it would read a real channel, and saves every change
 it hasn't seen. Saving is safe to repeat: a change already recorded is skipped.
-Processing a saved change (search, model, proposals) is added in stage 3.
+After each check it runs `process`, which turns every waiting change (from the channel or
+the manual form) into proposals (process_change.process_received_changes).
 """
 
 import logging
@@ -49,9 +50,16 @@ def fetch_from_url(release_notes_url: str) -> FetchReleaseNotes:
 class ChannelListener:
     """Runs check_channel_once every few seconds on a background thread until stopped."""
 
-    def __init__(self, database_url: str | None, fetch: FetchReleaseNotes, check_seconds: int) -> None:
+    def __init__(
+        self,
+        database_url: str | None,
+        fetch: FetchReleaseNotes,
+        check_seconds: int,
+        process: Callable[[], object] | None = None,
+    ) -> None:
         self._database_url = database_url
         self._fetch = fetch
+        self._process = process
         self._check_seconds = check_seconds
         # An Event instead of time.sleep: stop() wakes the thread at once instead of
         # waiting out the rest of the interval.
@@ -75,4 +83,10 @@ class ChannelListener:
             except Exception as exc:
                 # A failed check is a result, not a crash: log it and try again next time.
                 log.warning("Channel check failed (%s); will retry.", type(exc).__name__)
+            if self._process is not None:
+                # Runs even when the check failed, so a manual change isn't held up by the channel.
+                try:
+                    self._process()
+                except Exception as exc:
+                    log.warning("Processing waiting changes failed (%s); will retry.", type(exc).__name__)
             self._stop.wait(self._check_seconds)

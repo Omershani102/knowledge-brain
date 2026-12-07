@@ -1,6 +1,6 @@
 # Maintenance spec: keeping the articles up to date
 
-**Status:** product spec approved (2026-12-06). Technical spec approved (2026-12-06), see "Technical spec" at the end. Tests: code tests approved (2026-12-06); the answer key is approved for CHG-001 and CHG-002, open for CHG-003 and CHG-004. Still open: questions 3 and 6 (must close before the accept code is built) and 4 (when learning is built).
+**Status:** product spec approved (2026-12-06). Technical spec approved (2026-12-06), see "Technical spec" at the end. Tests: code tests approved (2026-12-06); the answer key is approved for CHG-001 and CHG-002, open for CHG-003 and CHG-004. Questions 3 and 6 closed on 2026-12-07 (M-26, D-23); its tests Block-1 to Block-6 were approved and pass. Still open: question 4 (when learning is built).
 
 The order for this part: product spec → technical spec → tests → code. Each step is approved by the user before the next one starts. The users, overview and entities are in `docs/product-spec.md`; read it first.
 
@@ -43,6 +43,7 @@ Each requirement has an ID, so every test can name the requirement it proves.
 - **M-8:** If the change isn't covered anywhere yet (the brief's wording), the system proposes a new article, fully written. This can happen alongside updates to other articles: e.g. CHG-002 makes two automation articles wrong ("no run history") and also needs an article explaining the new Run History.
 - **M-25:** Only articles that are not archived are considered. A change never proposes to restore an archived article (see L-6).
 - **M-9:** Every proposal states why it was made and which change triggered it.
+- **M-26:** An article never has two pending proposals. If a change needs to update or archive an article that already has a pending proposal from another change, the whole change waits: no proposal of it is saved (M-5), and it is marked blocked. The reviewer sees which articles and which proposals block it, with links. Once all of those are accepted or rejected, the reviewer retries the change, and it is processed against the articles as they are then. A new-article proposal blocks nothing, and an article the change leaves untouched doesn't block it. Example: CHG-004 corrects CHG-001; while CHG-001's proposals wait, CHG-004 is blocked; after they are accepted, CHG-004 is drafted on articles that already say 1,000 and 50,000.
 - **M-10:** Moved to Later (L-1).
 
 ### Review
@@ -84,7 +85,9 @@ Built after the whole loop works (change → proposal → review → live → an
 1. The scheduled job reads the feed.
 2. Changes already received are skipped.
 3. Each new change is recorded and processed: find affected articles → draft proposals → save the proposals and mark the change processed, together.
+   - **If an article it must change already has a pending proposal:** nothing is saved and the change is marked blocked, naming the proposals in the way (M-26).
 4. The proposals wait in the review queue.
+5. **A blocked change:** once its blocking proposals are accepted or rejected, the reviewer retries it and it goes through step 3 again.
 
 **Manual change:** the team member fills in the change form → it is recorded as a change → same as steps 3 and 4 above.
 
@@ -104,7 +107,7 @@ Built after the whole loop works (change → proposal → review → live → an
 - **Only a human puts content live.** The model only proposes. Nothing goes live without an accept or a manual edit.
 - **A change is processed once.**
 - **A proposal is accepted only against the version it was drafted on.**
-- **An article with a pending proposal is locked for manual edit and manual archive.**
+- **An article with a pending proposal is locked for manual edit and manual archive, and for other changes' proposals** (M-24, M-26).
 - **Versions are never changed or deleted.**
 - **Every proposal points to a change and has a reason.**
 - **A failed model call is a state, not a crash.** The change or proposal shows "failed, retry", with no internal details.
@@ -122,7 +125,7 @@ Built after the whole loop works (change → proposal → review → live → an
 Ideas discussed and deferred, with the reason. They feed "areas to improve" in the README.
 - **L-1 (was M-10):** A change that affects no article is still marked processed, with the reason, so the reviewer sees it was handled and not lost. Deferred: not in the brief.
 - **L-2 (was M-18):** View an article's history and restore an earlier version (restoring creates a new version with the old content). Deferred: optional in the brief.
-- **L-3:** Redraft an outdated proposal automatically after the article changes. Depends on open questions 3 and 6.
+- **L-3:** Retry a blocked change automatically once its blocking proposals are resolved, instead of by the reviewer's click (M-26). Deferred: the click is enough for the MVP, and it needs no background work.
 - **L-4:** A "write an article about this" button next to each gap, creating a new-article proposal through the manual-change flow. Deferred: not in the brief.
 - **L-5:** Scan for already-outdated articles at load time (the brief says some may be). Deferred: the brief asks only to react to changes, and the feed's changes surface most of them.
 - **L-6:** A change can propose to restore an archived article (e.g. a removed feature comes back), as a fourth proposal type. Deferred: not in the brief, and none of the 4 changes needs it.
@@ -147,16 +150,11 @@ The original questions keep their numbers so earlier notes still match.
 
 - **4. Learning approach:** a rules file written from rejections, past similar decisions given as examples, or both. Who approves a learned rule?
 
-### Left open by the user (must be closed before code)
+### Closed (2026-12-07, recorded in `docs/design.md` as D-23)
 
-These are not hypothetical: CHG-004 corrects CHG-001's Standard-plan limit, so two changes hit the same automation-limit articles in the demo.
-- **3. Outdated proposals:** reject only, or also "redraft against the current version"? Closely tied to question 6.
-- **6. One article, two changes:** a new change hits an article that already has a pending proposal from an earlier change. Options discussed so far:
-  - **Two separate proposals, each drafted on the live version.** When one is accepted, the other becomes outdated (M-14). Simple, but the second change is lost unless it can be redrafted.
-  - **Plus redraft:** the outdated proposal is redrafted on the new version, either automatically or by a "redraft" button. Reuses the drafting step; the button version has no background work.
-  - **Queue:** don't draft the second proposal until the first is resolved. Nothing lost, but the change is only partly processed (conflicts with M-5) and the reviewer can't see the overlap.
-  - **Merge** both changes into one proposal. Rejected direction: one proposal would point to two changes, so the reviewer can't accept one and reject the other, and learning can't tell which was rejected.
-  The user wants nothing lost and nothing merged, and the system kept simple.
+Found in the live run of stage 3: CHG-004 was drafted against articles still at 250 while CHG-001's proposals waited, giving two conflicting proposals per article, and the model, not knowing CHG-001, left Pro at 25,000 in three of them.
+- **6. One article, two changes:** the second change waits. The whole change is blocked until the pending proposals on its articles are accepted or rejected, then the reviewer retries it (M-26).
+- **3. Outdated proposals:** reject only. With M-26 and M-24 a proposal can't become outdated in the normal flow; the version check (M-14) stays as a guard, and an outdated proposal can only be rejected.
 
 # Technical spec
 
@@ -172,7 +170,7 @@ How the requirements above are built. Every choice here is recorded with its opt
 
 - **`articles`:** `id` (e.g. `kb-024`, primary key), `url` (the help-center link the support agent cites; empty for a new article), `live_version` (int), `archived` (bool), `archived_at`, `archived_by`.
 - **`article_versions`:** `article_id`, `version` (primary key together), `title`, `category`, `tags`, `body`, `embedding` (pgvector), `search_text` (Postgres full-text vector), `created_at`, `created_by`, `source` (`seed`, `proposal`, `manual`), `proposal_id` (when the source is a proposal). Rows are never updated or deleted (M-17).
-- **`changes`:** `id` (`CHG-001` or `MAN-001`, primary key), `source` (`channel`, `manual`), `published_at`, `title`, `change_type` (`update`, `new_feature`, `deprecation`), `plans_affected`, `description`, `status` (`received`, `processing`, `processed`, `failed`), `received_at`, `processed_at`, `error_summary` (a fixed, user-safe text; details go to the log only).
+- **`changes`:** `id` (`CHG-001` or `MAN-001`, primary key), `source` (`channel`, `manual`), `published_at`, `title`, `change_type` (`update`, `new_feature`, `deprecation`), `plans_affected`, `description`, `status` (`received`, `processing`, `processed`, `failed`, `blocked`), `received_at`, `processed_at`, `error_summary` (a fixed, user-safe text; details go to the log only), `blocked_by` (the IDs of the pending proposals that block the change, M-26; empty otherwise).
 - **`proposals`:** `id`, `change_id`, `article_id` (empty for a new article), `kind` (`update`, `archive`, `new`), `base_version` (empty for a new article), `edits` (for `update`: a list of `{find, replace}`), `new_article` (for `new`: title, category, tags, body), `reason`, `status` (`pending`, `accepted`, `rejected`, `outdated`), `decided_by`, `decided_at`, `decision_reason`, `final_edits` or `final_article` (what the reviewer accepted, when they edited first).
 - **`gaps`:** `id`, `question`, `asked_at` (M-23).
 - **`model_calls`:** every model and embedding call: `step`, `change_id`, `model`, input, output, tokens, cost, latency, `ok`. ("See first" rule in the root `CLAUDE.md`.)
@@ -197,12 +195,14 @@ Code runs the steps; the model makes two narrow decisions inside them.
 2. **Claim.** Set status `received` → `processing` in one statement that only succeeds if the status is still `received`. Only the run that succeeds continues, so two overlapping runs never process the same change (M-3).
 3. **Search.** Get K candidates (T-2).
 4. **Decide (model call 1, one per change).** Input: the change and the K candidates (full text and ID). Output, as structured JSON: for each candidate, `evidence` (the article's own sentences the change makes false, copied exactly), `reason` and `action` (`update`, `archive`, `none`), in that order so the model reasons before it labels; and `needs_new_article` (true when the change isn't covered anywhere yet, M-8) with its reason. Code then checks the answer: exactly one decision per candidate, no unknown IDs, and evidence for every `update` or `archive`. The quotes are not matched against the article: the draft's `find` must match exactly (step 6), which guards the same thing where it matters (D-21). A failed check fails the step, like a reply that doesn't match the schema.
+4b. **Check for pending proposals (M-26, D-23).** For every article the decision marks `update` or `archive`, look for a `pending` proposal from another change. If there is any, stop: save nothing, set the change to `blocked` with `blocked_by` = those proposals' IDs, and make no draft call. `none` decisions and a new article are not checked. The check runs after deciding because only the decision says which articles the change touches; it costs the one decide call.
 5. **Draft (model call 2, one per article to update, plus one for a new article).**
    - **Update:** input: the change, the full article, and the evidence and reason from step 4 (D-22: the model starts from those sentences and still fixes any other the change makes wrong). Output: a list of `{find, replace}` edits and a reason (D-12). An empty list of edits is a failure of the step.
    - **New article:** input: the change, and the titles and categories of existing articles (to match their style and avoid overlap). Output: title, category (one of the 5 existing), tags, body in Markdown.
    - **Archive:** no draft call; the reason from step 4 is used.
 6. **Validate.** Each `find` must appear exactly once in the base version's body, and edits must not overlap. Otherwise the step fails.
-7. **Save, together.** In one transaction: insert all proposals (`pending`, with `base_version` = the article's live version) and set the change to `processed`. If anything in steps 3 to 7 fails, nothing is saved and the change is set to `failed` with a fixed error summary (M-5). "Retry" sets it back to `processing` and runs steps 3 to 7 again.
+7. **Save, together.** In one transaction: lock the rows of the articles to update or archive, run the check of step 4b again (a proposal may have appeared during the model calls; if so, the change becomes `blocked` and nothing is saved), insert all proposals (`pending`, with `base_version` = the article's live version) and set the change to `processed`. If anything in steps 3 to 7 fails, nothing is saved and the change is set to `failed` with a fixed error summary (M-5). "Retry" sets it back to `processing` and runs steps 3 to 7 again.
+8. **Retry a blocked change.** Allowed only when none of its `blocked_by` proposals is still `pending`; otherwise refused with no model call, and the reviewer is shown which ones still wait. When allowed: clear `blocked_by`, set `blocked` → `processing` in one statement (like the claim in step 2), and run steps 3 to 7. Search and the decision run again, because the articles have changed.
 
 ## T-4: Edit format (D-12)
 
@@ -267,6 +267,15 @@ Written before the code. Each test names the requirement it proves. Two kinds:
 - **Prop-10 (core rule):** when processing fails, the stored and shown error is the fixed text, with no internal details or secrets.
 - **Prop-11 (T-4):** applying `{find, replace}` edits to a body changes only the found text; every other character is identical.
 
+### A change that hits an article already waiting for review (fake model)
+
+- **Block-1 (M-26):** kb-024 has a pending proposal from CHG-001; CHG-004's decision says update kb-024. No proposal is saved, no draft call is made, the change is `blocked`, and `blocked_by` holds CHG-001's proposal.
+- **Block-2 (M-26, M-5):** a change updates kb-023 and kb-024, and only kb-024 has a pending proposal. Nothing is saved for kb-023 either.
+- **Block-3 (M-26):** a `none` decision on an article with a pending proposal, and a new-article proposal, don't block; the change is `processed`.
+- **Block-4 (M-26):** a pending proposal on kb-024 appears between the decide call and the save; the save blocks the change and saves nothing.
+- **Block-5 (M-26):** retrying a blocked change while its blocking proposal is still pending is refused, with no model call, and the change stays `blocked`.
+- **Block-6 (M-26):** after the blocking proposal is accepted, retry processes the change; its proposal's `base_version` is the new live version.
+
 ### Review (no model; fake embedder)
 
 - **Rev-1 (M-12, M-13):** accept an update on version 3; version 4 is created with the edits and is live; the proposal is `accepted`, with who and when.
@@ -326,4 +335,8 @@ How it is scored:
 
 ### CHG-004: correction to CHG-001's Standard limit (open)
 
-Not written yet. CHG-004 says the Standard limit becomes 1,500, not 1,000. Its key depends on open questions 3 and 6: whether CHG-001's proposals on the same articles were accepted first, are still pending, or became outdated.
+CHG-004 says the Standard limit becomes 1,500, not 1,000, and Pro's 50,000 is unchanged. By M-26 it is never drafted while CHG-001's proposals wait (that is a code test, Block-1), so its key assumes CHG-001's proposals were accepted first and the articles say 1,000 / 50,000.
+- **Proposed, not yet approved:**
+  - **Must update (Standard 1,000 → 1,500; Pro stays 50,000):** kb-023, kb-024, kb-025, kb-028, kb-030, the same articles as CHG-001.
+  - **Must not touch:** kb-021, kb-026, kb-027.
+  - **New article:** no.
