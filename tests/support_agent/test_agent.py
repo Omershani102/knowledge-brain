@@ -1,4 +1,4 @@
-"""Tests Ans-1 to Ans-16 from src/knowledge_brain/support_agent/spec.md. A fake model and a fake embedder, so free."""
+"""Tests Ans-1 to Ans-18 from src/knowledge_brain/support_agent/spec.md. A fake model and a fake embedder, so free."""
 
 from datetime import date
 
@@ -61,14 +61,13 @@ def test_ans_1_valid_answer_shows_sources(db: psycopg.Connection[DictRow], test_
     assert len(model.prompts) == 1 and list_gaps(db) == []
 
 
-def test_ans_2_not_covered_declines_and_records_gap(db: psycopg.Connection[DictRow], test_db_url: str) -> None:
+def test_ans_2_not_covered_declines_and_offers_gap(db: psycopg.Connection[DictRow], test_db_url: str) -> None:
     add_article(db, "kb-006", "Status columns", BODY)
 
     reply = ask(test_db_url, FakeModel([NOT_COVERED]))
 
     assert reply.kind == "declined" and reply.text == DECLINED and reply.gap_reason == "not_covered"
-    [gap] = list_gaps(db)
-    assert gap.question == QUESTION and gap.reason == "not_covered"
+    assert list_gaps(db) == []  # recorded only when the support agent says Yes
 
 
 def test_ans_3_bad_quote_then_good_answers_after_retry(db: psycopg.Connection[DictRow], test_db_url: str) -> None:
@@ -90,8 +89,7 @@ def test_ans_4_bad_twice_declines_not_verified(db: psycopg.Connection[DictRow], 
 
     assert reply.kind == "declined" and reply.gap_reason == "not_verified"
     assert len(model.prompts) == 2  # no third call
-    [gap] = list_gaps(db)
-    assert gap.reason == "not_verified"
+    assert list_gaps(db) == []
 
 
 def test_ans_5_citing_an_article_not_given_is_invalid(db: psycopg.Connection[DictRow]) -> None:
@@ -135,7 +133,7 @@ def test_ans_8_no_articles_declines_without_model_call(db: psycopg.Connection[Di
 
     assert reply.kind == "declined" and reply.gap_reason == "not_covered"
     assert model.prompts == []
-    assert [g.reason for g in list_gaps(db)] == ["not_covered"]
+    assert list_gaps(db) == []
 
 
 def test_ans_9_model_failure_is_failed_without_gap(db: psycopg.Connection[DictRow], test_db_url: str) -> None:
@@ -192,15 +190,14 @@ def test_ans_12_no_history_no_rewrite(db: psycopg.Connection[DictRow], test_db_u
     assert len(model.prompts) == 1 and reply.question == QUESTION
 
 
-def test_ans_13_decline_records_the_full_question(db: psycopg.Connection[DictRow], test_db_url: str) -> None:
+def test_ans_13_decline_carries_the_full_question(db: psycopg.Connection[DictRow], test_db_url: str) -> None:
     add_article(db, "kb-006", "Status columns", BODY)
     model = FakeModel([StandaloneQuestion(question=QUESTION), NOT_COVERED])
 
     reply = answer_question(test_db_url, FakeEmbedder(), model, FOLLOW_UP, TODAY, history=HISTORY)
 
+    # The full question is what a Yes records as the gap.
     assert reply.kind == "declined" and reply.question == QUESTION
-    [gap] = list_gaps(db)
-    assert gap.question == QUESTION
 
 
 def test_ans_14_only_the_last_6_turns_reach_the_rewrite(db: psycopg.Connection[DictRow], test_db_url: str) -> None:
@@ -233,3 +230,33 @@ def test_ans_16_earlier_answers_never_reach_the_answer_call(db: psycopg.Connecti
 
     assert "EARLIER-ANSWER" in model.prompts[0]
     assert "EARLIER-ANSWER" not in model.prompts[1] and "What is a Status column?" not in model.prompts[1]
+
+
+CHAT = AnswerDraft(citations=[], answer="Hi! Ask me anything about TaskFlow.", reason="A greeting.", status="chat")
+
+
+def test_ans_17_chat_is_a_reply_without_sources_or_gap(db: psycopg.Connection[DictRow], test_db_url: str) -> None:
+    add_article(db, "kb-006", "Status columns", BODY)
+    model = FakeModel([CHAT])
+
+    reply = answer_question(test_db_url, FakeEmbedder(), model, "hi", TODAY)
+
+    assert reply.kind == "chat" and reply.text == CHAT.answer
+    assert reply.sources == [] and reply.gap_reason is None
+    assert len(model.prompts) == 1 and list_gaps(db) == []
+
+
+def test_ans_18_chat_with_a_citation_or_marker_is_invalid(db: psycopg.Connection[DictRow], test_db_url: str) -> None:
+    add_article(db, "kb-006", "Status columns", BODY)
+    article = get_article(db, "kb-006")
+    assert article is not None
+    cited = CHAT.model_copy(update={"citations": [Citation(article_id="kb-006", quote="A Status column can have up to 40 labels.")]})
+    marked = CHAT.model_copy(update={"answer": "A Status column has 40 labels [1]."})
+    empty = CHAT.model_copy(update={"answer": " "})
+
+    assert verify(CHAT, [article]) == []
+    assert verify(cited, [article]) and verify(marked, [article]) and verify(empty, [article])
+
+    model = FakeModel([marked, marked])
+    reply = answer_question(test_db_url, FakeEmbedder(), model, "hi", TODAY)
+    assert reply.kind == "declined" and reply.gap_reason == "not_verified" and len(model.prompts) == 2

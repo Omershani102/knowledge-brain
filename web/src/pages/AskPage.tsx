@@ -7,7 +7,15 @@ import { api, type AskReply, type Turn } from "../api";
 
 type Exchange = { asked: string; reply: AskReply | null }; // reply is null while waiting
 
-const LABEL: Record<AskReply["kind"], string> = { answered: "Answered", declined: "Couldn't answer", failed: "Asked" };
+const LABEL: Record<AskReply["kind"], string> = {
+  answered: "Answered",
+  chat: "Replied to",
+  declined: "Couldn't answer",
+  failed: "Asked",
+};
+
+// A decline asks whether to add the gap (U-16); this is where the answer to that question stands.
+type GapChoice = "open" | "adding" | "added" | "not_added" | "add_failed";
 
 export default function AskPage() {
   const [exchanges, setExchanges] = useState<Exchange[]>([]);
@@ -59,6 +67,14 @@ export default function AskPage() {
 }
 
 function ReplyBubble({ reply }: { reply: AskReply }) {
+  const [choice, setChoice] = useState<GapChoice>("open");
+
+  async function addGap() {
+    setChoice("adding");
+    const result = await api.addGap(reply.question, reply.gap_reason!);
+    setChoice(result.ok ? "added" : "add_failed");
+  }
+
   return (
     <div className={`bubble ${reply.kind}`}>
       {/* The full question the agent answered, so a follow-up's meaning can be checked (A-8). */}
@@ -72,6 +88,21 @@ function ReplyBubble({ reply }: { reply: AskReply }) {
             </li>
           ))}
         </ol>
+      )}
+      {reply.kind === "declined" && reply.gap_reason && (
+        <div className="gap-choice">
+          {choice === "added" && <span className="muted small">Added to the gaps list.</span>}
+          {choice === "not_added" && <span className="muted small">Not added.</span>}
+          {choice === "add_failed" && <span className="muted small">Couldn't add it. Retry.</span>}
+          {(choice === "open" || choice === "adding" || choice === "add_failed") && (
+            <>
+              <button onClick={addGap} disabled={choice === "adding"}>Yes</button>
+              {choice !== "add_failed" && (
+                <button onClick={() => setChoice("not_added")} disabled={choice === "adding"}>No</button>
+              )}
+            </>
+          )}
+        </div>
       )}
     </div>
   );

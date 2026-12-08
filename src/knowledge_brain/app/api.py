@@ -16,7 +16,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from knowledge_brain.core.db import connect
-from knowledge_brain.core.live_articles import Gap, list_gaps
+from knowledge_brain.core.live_articles import Gap, GapReason, list_gaps, record_gap
 from knowledge_brain.core.models import Embedder, ModelClient
 from knowledge_brain.maintenance import screens
 from knowledge_brain.maintenance.articles import Category
@@ -104,6 +104,13 @@ class TurnIn(BaseModel):
     reply_text: Annotated[str, StringConstraints(max_length=5000)]
 
 
+class GapBody(BaseModel):
+    """A declined question the support agent chose to add (U-16 Yes)."""
+
+    question: Question
+    reason: GapReason
+
+
 class AskBody(BaseModel):
     question: Question
     history: list[TurnIn] = Field(default_factory=list, max_length=20)
@@ -123,10 +130,11 @@ class AskSource:
 
 @dataclass(frozen=True)
 class AskReply:
-    kind: Literal["answered", "declined", "failed"]
+    kind: Literal["answered", "chat", "declined", "failed"]
     question: str  # the full question the agent answered (A-8)
     text: str
     sources: list[AskSource]
+    gap_reason: GapReason | None  # declined only: what Yes sends to POST /api/gaps
 
 
 # ---------------------------------------------------------------------------
@@ -287,13 +295,19 @@ def build_api(
         with connect(database_url) as conn:
             return list_gaps(conn)
 
+    @api.post("/gaps", status_code=201)
+    def add_gap(body: GapBody) -> dict[str, str]:
+        with connect(database_url) as conn:
+            record_gap(conn, body.question, body.reason)
+        return {"status": "added"}
+
     @api.post("/ask")
     def ask(body: AskBody) -> AskReply:
         """One question in a conversation the screen keeps. Never fails: a failure is a reply (A-6)."""
         history = [Turn(t.question, t.reply_text) for t in body.history]
         reply = answer_question(database_url, get_embedder(), get_model(), body.question, datetime.now(UTC).date(), history)
         sources = [AskSource(s.number, s.article_id, s.title, s.link) for s in reply.sources]
-        return AskReply(reply.kind, reply.question, reply.text, sources)
+        return AskReply(reply.kind, reply.question, reply.text, sources, reply.gap_reason)
 
     return api
 

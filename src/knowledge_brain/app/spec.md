@@ -76,14 +76,15 @@ Every screen of the app, for both users:
 
 ### Gaps
 
-- **U-15:** The gaps list shows every question the agent declined, newest first: the question (in full, as the agent understood it, A-8), when it was asked, and why, in plain words ("not covered by the articles" or "couldn't be verified") (M-23). Read only.
+- **U-15:** The gaps list shows every declined question the support agent chose to add (U-16), newest first: the question (in full, as the agent understood it, A-8), when it was asked, and why, in plain words ("not covered by the articles" or "couldn't be verified") (M-23). Read only.
 
 ### Ask (support agent)
 
 - **U-16:** A conversation (src/knowledge_brain/support_agent/spec.md A-1, A-8). Questions and replies appear in order, like a chat. Each reply shows:
   - the full question the agent answered ("Answered: What is the monthly automation limit on the Pro plan?"), so the support agent sees it understood a follow-up;
   - an answer: the text with [1], [2] markers and its sources below (article ID, title, a link to the article page, U-13);
-  - or a decline, or "Couldn't answer right now. Try again." (the fixed texts of the support agent spec).
+  - a short conversational reply to a message that isn't a product question (A-9), with no sources;
+  - or a decline, or "Couldn't answer right now. Try again." (the fixed texts of the support agent spec). A decline asks whether to add the question to the gaps list, with Yes and No buttons. Yes adds it (U-15) and the bubble then says "Added to the gaps list."; No says "Not added.". The buttons are gone once one is pressed; if adding fails, the bubble says "Couldn't add it. Retry." and keeps Yes.
 
   The conversation lives while the page is open; "New conversation" starts again.
 
@@ -169,7 +170,8 @@ Articles:
 
 Gaps and ask:
 - `GET /api/gaps`: `[{question, reason, asked_at}]`, newest first.
-- `POST /api/ask`: `{question, history: [{question, reply_text}]}` → `{kind, question, text, sources: [{number, article_id, title, link}]}`. Quotes are not sent (U-16, UL-4). The server keeps nothing: the screen sends the conversation with each question.
+- `POST /api/gaps`: `{question, reason}` with `reason` `not_covered` or `not_verified` → 201; records the gap (U-16 Yes).
+- `POST /api/ask`: `{question, history: [{question, reply_text}]}` → `{kind, question, text, sources: [{number, article_id, title, link}], gap_reason}`; `kind` is `answered`, `chat`, `declined` or `failed`; `gap_reason` is set only for `declined`. Quotes are not sent (U-16, UL-4). The server keeps nothing: the screen sends the conversation with each question.
 
 ## UT-4: Results, status codes, messages
 
@@ -277,6 +279,7 @@ No unit tests for the TypeScript: the front holds no rules of its own.
 - **UI-22 (U-15):** gaps come newest first, each with its question, time and reason.
 - **UI-23 (U-16):** ask with a history of one turn: the fake model's rewrite call gets that turn; the reply has `kind`, the full `question`, `text`, and sources with `link` `/articles/{id}`; no quote is sent.
 - **UI-24 (U-16, A-6):** the fake model fails: 200 with `kind` failed and the fixed text, and no gap.
+- **UI-26 (U-16, U-15):** ask gets a decline: `gap_reason` is set and no gap is recorded; `POST /api/gaps` with that question and reason: 201, and the gap is listed. A `reason` outside the two, or an empty question: 422.
 
 ### The app
 

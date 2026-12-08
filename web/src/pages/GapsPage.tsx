@@ -1,4 +1,4 @@
-// The gaps list (U-15): every question the agent declined, newest first. Read only.
+// The gaps list (U-15): every declined question the support agent chose to add (U-16), newest first. Read only.
 import { api, type Gap } from "../api";
 import { useLoad } from "../load";
 
@@ -13,7 +13,7 @@ export default function GapsPage() {
   return (
     <>
       <h1>Gaps</h1>
-      <p className="muted">Questions the support agent declined. They show where the articles fall short.</p>
+      <p className="muted">Questions the support agent couldn't answer, added from the Ask screen. They show where the articles fall short.</p>
       {error && <p className="error">{error}</p>}
       {data?.length === 0 && <p className="muted">No gaps yet.</p>}
       {data?.map((g, i) => (

@@ -45,8 +45,8 @@ One rule to know: if a change needs an article that is already waiting for your 
 - **Lessons:** what the system learned from your reject reasons and edit notes. It uses every lesson the next time it suggests edits. Delete any lesson that is wrong.
 - **Library:** all articles. Search by text or ID, open an article to see its past versions, or edit it by hand.
 - **New change:** report a change yourself, e.g. "Guests can now comment on boards on the Pro plan."
-- **Gaps:** questions the system couldn't answer, i.e. what the articles are missing.
-- **Ask:** ask a support question. Try "What is the Standard plan's monthly automation limit?" before and after accepting CHG-001 and CHG-004 (250, then 1,500).
+- **Gaps:** questions the system couldn't answer and you chose to add, i.e. what the articles are missing.
+- **Ask:** chat with the support agent. Try "What is the Standard plan's monthly automation limit?" before and after accepting CHG-001 and CHG-004 (250, then 1,500). When it can't answer, it asks whether to add the question to Gaps (Yes / No).
 
 ## Architecture
 
@@ -79,9 +79,9 @@ In both parts, code runs a fixed list of steps and the model makes one narrow de
 
 1. A follow-up such as "and on Pro?" is first rewritten into a full question.
 2. Search finds the 5 most related live articles.
-3. The model answers, quoting the article for every fact, or says the articles don't cover it.
+3. The model answers, quoting the article for every fact, or says the articles don't cover it. A message that isn't a product question ("hi", "thanks") gets a short reply with no product facts.
 4. Code checks every quote is really in the article. If one isn't, the model gets one more try; then the system declines.
-5. A declined question is saved under **Gaps**.
+5. A decline asks whether to add the question to **Gaps**; Yes saves it.
 
 ## Key decisions and trade-offs
 

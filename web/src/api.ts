@@ -106,10 +106,11 @@ export type Gap = { question: string; reason: "not_covered" | "not_verified"; as
 export type Turn = { question: string; reply_text: string };
 
 export type AskReply = {
-  kind: "answered" | "declined" | "failed";
+  kind: "answered" | "chat" | "declined" | "failed";
   question: string;
   text: string;
   sources: { number: number; article_id: string; title: string; link: string }[];
+  gap_reason: Gap["reason"] | null; // declined only: what Yes sends to addGap
 };
 
 // The fixed choices of the manual form, mirroring `Plan` and `ChangeType` in maintenance/changes.py.
@@ -226,13 +227,14 @@ export const api = {
   archiveArticle: (id: string, who: string) => act("POST", `/api/articles/${encodeURIComponent(id)}/archive`, { who }),
 
   gaps: () => read<Gap[]>("/api/gaps"),
+  addGap: (question: string, reason: Gap["reason"]) => act("POST", "/api/gaps", { question, reason }),
   ask: async (question: string, history: Turn[]): Promise<AskReply> => {
     const result = await fetch("/api/ask", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ question, history }),
     }).catch(() => null);
-    if (!result || !result.ok) return { kind: "failed", question, text: UNREACHABLE, sources: [] };
+    if (!result || !result.ok) return { kind: "failed", question, text: UNREACHABLE, sources: [], gap_reason: null };
     return (await result.json()) as AskReply;
   },
 };

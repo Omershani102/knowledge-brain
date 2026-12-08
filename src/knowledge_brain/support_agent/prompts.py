@@ -3,6 +3,7 @@
 Built like the maintenance prompts. Why it is written this way:
 - every fact rests on an exact quote, because code checks the quote is in the article (T-4);
 - "not covered" is a normal outcome, never a guess from general knowledge;
+- small talk gets its own outcome ("chat"), so a greeting isn't a decline, but it may state no product facts;
 - disagreeing articles are reported, not resolved: the model can't know which one is right;
 - the examples use an invented product, so answers can't be copied into the real eval.
 """
@@ -27,6 +28,8 @@ ANSWER_RULES = """<answer_rules>
 - A quote is copied exactly from the article: the same words in the same order, one sentence or a short part of one. Don't fix, shorten inside, or join sentences.
 - If the articles answer only part of the question, answer that part and say plainly what they don't say.
 - If no article answers the question, set status to not_covered. Don't answer a nearby question instead.
+- If the message is not a question or request about TaskFlow at all (a greeting, thanks, "who are you?", "what can you do?"), set status to chat and reply in one or two friendly sentences, saying you answer questions about TaskFlow from its help-center articles. A chat reply states no facts about TaskFlow, has no markers and no citations.
+- Any question about TaskFlow, its plans, features, settings or account, is never chat, even a vague or misspelled one: answer it from the articles or set not_covered.
 - If articles disagree with each other on the answer, say that they disagree, give what each one says with its own citation, and don't pick one.
 - Today's date is given. A feature an article says will retire on a future date still exists until that date: say it exists and when it retires.
 </answer_rules>"""
@@ -41,10 +44,10 @@ ANSWER_STEPS = """<how_to_answer>
 
 ANSWER_OUTPUT_RULES = """<output_rules>
 - citations: in the order the markers use them; [1] is the first citation.
-- answer: two to five sentences, plain text, with markers. Empty when status is not_covered.
-- reason: one sentence. For answered: which articles answer it. For not_covered: what is missing.
-- status: answered or not_covered.
-- When status is not_covered, citations is empty.
+- answer: two to five sentences, plain text, with markers. Empty when status is not_covered. For chat, one or two sentences with no markers.
+- reason: one sentence. For answered: which articles answer it. For not_covered: what is missing. For chat: why the message isn't a product question.
+- status: answered, not_covered or chat.
+- When status is not_covered or chat, citations is empty.
 </output_rules>"""
 
 ANSWER_DATA_RULES = """<data_rules>
@@ -98,6 +101,28 @@ These are about an invented product, Glimmer, not TaskFlow.
 {"citations": [{"article_id": "gl-020", "quote": "Glimmer connects to Slack."}], "answer": "Yes, Glimmer connects to Slack [1].", "reason": "Most tools like Glimmer integrate with Slack.", "status": "answered"}
 </bad_output>
 <why>Wrong: the answer comes from general knowledge, and the quote is not in the article. Code would reject it.</why>
+</example>
+
+<example>
+<sample_input>
+<article id="gl-004" title="Storage limits">Each workspace on the **Basic** plan gets 5 GB of storage. The Plus plan gets 100 GB.</article>
+<question>hi, thanks for the help!</question>
+</sample_input>
+<ideal_output>
+{"citations": [], "answer": "You're welcome! Ask me anything about Glimmer and I'll answer from the help-center articles.", "reason": "A greeting and thanks, not a product question.", "status": "chat"}
+</ideal_output>
+<why>Not a product question, so chat: a friendly reply with no facts from the articles.</why>
+</example>
+
+<example>
+<sample_input>
+<article id="gl-004" title="Storage limits">Each workspace on the **Basic** plan gets 5 GB of storage. The Plus plan gets 100 GB.</article>
+<question>can i lg in with my phone</question>
+</sample_input>
+<ideal_output>
+{"citations": [], "answer": "", "reason": "A question about signing in on a phone; no article covers it.", "status": "not_covered"}
+</ideal_output>
+<why>Misspelled, but a question about the product: not_covered, never chat.</why>
 </example>
 </examples>"""
 

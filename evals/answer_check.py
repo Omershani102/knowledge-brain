@@ -92,6 +92,8 @@ def grade(q: dict[str, Any], reply: Reply) -> list[str]:
     expected = q["outcome"]
     if reply.kind == "failed":
         return ["the call failed"]
+    if reply.kind == "chat":
+        return ["took a product question for small talk"]
     if expected == "answered_or_declined" and reply.kind == "declined":
         return []
     if expected == "declined":

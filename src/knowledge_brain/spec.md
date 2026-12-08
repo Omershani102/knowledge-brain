@@ -36,7 +36,7 @@ Two sides that meet in one place:
 - **The write side (maintenance):** changes arrive (automatic feed or manual form) → the system drafts proposals → a person reviews → accepted proposals go live. Manual edits also go live directly.
 - **The read side (support agent):** answers only from live articles, or declines.
 - **The meeting point:** the live articles. The support agent never sees drafts or proposals.
-- **The way back:** when the agent declines, the gap is listed for the write side.
+- **The way back:** when the agent declines, the support agent can add the question to the gap list for the write side.
 
 ## 3. Entities
 

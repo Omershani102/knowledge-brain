@@ -19,7 +19,7 @@ from pydantic import BaseModel
 
 from knowledge_brain.core.config import get_settings
 from knowledge_brain.core.db import connect
-from knowledge_brain.core.live_articles import GapReason, LiveArticle, record_gap, search_articles
+from knowledge_brain.core.live_articles import GapReason, LiveArticle, search_articles
 from knowledge_brain.core.models import Embedder, ModelClient, ModelError
 from knowledge_brain.support_agent.prompts import (
     build_answer_system_prompt,
@@ -31,7 +31,7 @@ from knowledge_brain.support_agent.prompts import (
 log = logging.getLogger("knowledge_brain.agent")
 
 # Fixed texts: the asker sees these, never internal details (A-6).
-DECLINED = "The help-center articles don't answer this question, so there's no answer to give. It was recorded for the enablement team."
+DECLINED = "The help-center articles don't answer this question, so there's no answer to give. Add it to the gaps list for the enablement team?"
 FAILED = "Couldn't answer right now. Try again."
 
 # A follow-up rarely leans further back; this bounds the rewrite prompt (T-0).
@@ -52,7 +52,7 @@ class AnswerDraft(BaseModel):
     citations: list[Citation]
     answer: str
     reason: str
-    status: Literal["answered", "not_covered"]
+    status: Literal["answered", "not_covered", "chat"]
 
 
 @dataclass(frozen=True)
@@ -76,11 +76,12 @@ class Turn:
 
 @dataclass(frozen=True)
 class Reply:
-    kind: Literal["answered", "declined", "failed"]
+    kind: Literal["answered", "chat", "declined", "failed"]
     text: str
     # The full question the agent answered (A-8): the rewrite of a follow-up, or the question as asked.
     question: str
     sources: list[Source] = field(default_factory=list)
+    # Set only on a decline: what a Yes records as the gap (T-5). The agent itself records nothing.
     gap_reason: GapReason | None = None
 
 
@@ -116,7 +117,7 @@ def answer_question(
 
     if not articles:
         # Nothing to answer from: a decline, with no model call (Ans-8).
-        return _decline(database_url, question, "not_covered")
+        return _decline(question, "not_covered")
 
     as_input = [(a.article_id, a.title, a.body) for a in articles]
     try:
@@ -139,10 +140,12 @@ def answer_question(
         log.warning("answer model call failed: %s", exc)
         return Reply("failed", FAILED, question)
 
-    if draft.status == "not_covered":
-        return _decline(database_url, question, "not_covered")
     if problems:
-        return _decline(database_url, question, "not_verified")
+        return _decline(question, "not_verified")
+    if draft.status == "not_covered":
+        return _decline(question, "not_covered")
+    if draft.status == "chat":
+        return Reply("chat", draft.answer.strip(), question)
     return Reply("answered", draft.answer, question, _sources(draft, articles))
 
 
@@ -163,10 +166,12 @@ def verify(draft: AnswerDraft, articles: list[LiveArticle]) -> list[str]:
     """What code can check in an answered draft (T-4); an empty list means it passes.
 
     Each problem is a sentence the retry prompt shows the model, naming what failed.
-    A not_covered draft has nothing to check.
+    A not_covered draft has nothing to check. A chat draft must carry no product facts (A-9).
     """
     if draft.status == "not_covered":
         return []
+    if draft.status == "chat":
+        return _verify_chat(draft)
     problems: list[str] = []
     if not draft.citations:
         problems.append("The answer has no citations; every fact needs one.")
@@ -183,6 +188,18 @@ def verify(draft: AnswerDraft, articles: list[LiveArticle]) -> list[str]:
             problems.append(f"Citation [{number}] has an empty quote.")
         elif _normalize(citation.quote) not in bodies[citation.article_id]:
             problems.append(f'Citation [{number}]: the quote "{citation.quote}" is not in {citation.article_id} word for word.')
+    return problems
+
+
+def _verify_chat(draft: AnswerDraft) -> list[str]:
+    # A fact without a source is exactly what the quote check exists to stop, so small talk may hold none.
+    problems: list[str] = []
+    if draft.citations:
+        problems.append("A chat reply has no citations; if the message asks about TaskFlow, answer it or set not_covered.")
+    if re.search(r"\[\d+\]", draft.answer):
+        problems.append("A chat reply has no [n] markers; it states no facts about TaskFlow.")
+    if not draft.answer.strip():
+        problems.append("The chat reply is empty.")
     return problems
 
 
@@ -207,11 +224,6 @@ def _sources(draft: AnswerDraft, articles: list[LiveArticle]) -> list[Source]:
     ]
 
 
-def _decline(database_url: str | None, question: str, reason: GapReason) -> Reply:
-    try:
-        with connect(database_url) as conn:
-            record_gap(conn, question, reason)
-    except Exception as exc:
-        # The decline is still the right reply; only the gap list misses one entry.
-        log.warning("recording a gap failed: %s", type(exc).__name__)
+def _decline(question: str, reason: GapReason) -> Reply:
+    # Not recorded here: the support agent decides whether it is a real gap (T-5).
     return Reply("declined", DECLINED, question, gap_reason=reason)

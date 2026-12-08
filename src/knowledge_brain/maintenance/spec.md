@@ -71,7 +71,7 @@ Specified in `src/knowledge_brain/maintenance/learning/spec.md` (M-19, M-20, M-3
 ### The contract with the read side
 
 - **M-21:** The support agent sees only the live version of articles that are not archived. Drafts and proposals are never visible to it.
-- **M-23:** Questions the support agent could not answer (gaps) are listed for the enablement team, each with the question, when it was asked, and why it was declined (not covered, or not verified: `src/knowledge_brain/support_agent/spec.md` A-3, A-4).
+- **M-23:** Questions the support agent could not answer, and that the support agent chose to add (gaps), are listed for the enablement team, each with the question, when it was asked, and why it was declined (not covered, or not verified: `src/knowledge_brain/support_agent/spec.md` A-3, A-4).
 
 ## Flows
 

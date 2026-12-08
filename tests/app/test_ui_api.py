@@ -498,6 +498,24 @@ def test_ui_24_a_failed_model_call_is_a_reply_not_a_gap(db: psycopg.Connection[D
     assert client.get("/api/gaps").json() == []
 
 
+def test_ui_26_a_decline_offers_the_gap_and_yes_records_it(make_client: AppFactory) -> None:
+    not_covered = AnswerDraft(citations=[], answer="", reason="Nothing about PDF.", status="not_covered")
+    client = make_client(model=FakeModel([not_covered]))
+
+    reply = client.post("/api/ask", json={"question": "Can I export a board to PDF?"}).json()
+
+    assert reply["kind"] == "declined" and reply["gap_reason"] == "not_covered"
+    assert client.get("/api/gaps").json() == []  # nothing until Yes
+
+    response = client.post("/api/gaps", json={"question": reply["question"], "reason": reply["gap_reason"]})
+    assert response.status_code == 201
+    assert [(g["question"], g["reason"]) for g in client.get("/api/gaps").json()] == [
+        ("Can I export a board to PDF?", "not_covered"),
+    ]
+    assert client.post("/api/gaps", json={"question": "x?", "reason": "typo"}).status_code == 422
+    assert client.post("/api/gaps", json={"question": "  ", "reason": "not_covered"}).status_code == 422
+
+
 # ---------------------------------------------------------------------------
 # The app
 

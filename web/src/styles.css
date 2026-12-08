@@ -201,6 +201,9 @@ main > form.editor > button { align-self: flex-start; }
 .bubble.mine a { color: #fff; }
 .bubble:not(.mine) { border-bottom-left-radius: 4px; }
 .bubble.declined, .bubble.failed { background: var(--orange-soft); border-color: #fcd9a6; }
+.gap-choice { display: flex; gap: 0.5rem; align-items: center; margin-top: 0.5rem; }
+.gap-choice button { padding: 0.3rem 1rem; }
+.gap-choice button ~ button { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
 .sources { margin: 0.5rem 0 0; padding: 0.5rem 0 0 1.5rem; border-top: 1px solid var(--border-soft); font-size: 0.88rem; }
 .ask-form {
   position: fixed; bottom: 0; left: 0; right: 0;
