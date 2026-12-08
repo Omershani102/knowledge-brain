@@ -2,7 +2,7 @@
 import { useState } from "react";
 import Markdown from "react-markdown";
 import { Link } from "react-router-dom";
-import { api, type ActionResult, type Proposal } from "../api";
+import { api, type ActionResult, type LessonResult, type Proposal } from "../api";
 import { useName } from "../name";
 import Diff from "./Diff";
 import EditorForm from "./EditorForm";
@@ -16,6 +16,9 @@ export default function ProposalCard({ proposal: p, onDone }: { proposal: Propos
   const [reason, setReason] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  // What was learned from this decision (M-42). Card state survives the reload after an action,
+  // because the card for the same proposal stays mounted.
+  const [lesson, setLesson] = useState<LessonResult | null>(null);
 
   // Every action goes through here: show its message if it failed, else load the page again,
   // so the card shows what the database now holds (UT-4).
@@ -25,6 +28,7 @@ export default function ProposalCard({ proposal: p, onDone }: { proposal: Propos
     setBusy(false);
     if (result.ok) {
       setMode("view");
+      setLesson(result.lesson ?? null);
       onDone();
     }
     else setMessage(result.message);
@@ -68,7 +72,6 @@ export default function ProposalCard({ proposal: p, onDone }: { proposal: Propos
         </div>
       )}
 
-      {/* Room for learning (U-18): the rules applied to this proposal go here in stage 7. */}
 
       {!pending && (
         <p className="muted">
@@ -91,8 +94,9 @@ export default function ProposalCard({ proposal: p, onDone }: { proposal: Propos
         <EditorForm
           initial={p.result}
           submitLabel="Accept"
-          onSubmit={(content) => run(() => api.accept(p.id, name, content))}
+          onSubmit={(content, lessonText) => run(() => api.accept(p.id, name, content, lessonText))}
           onCancel={() => setMode("view")}
+          withLesson
         />
       )}
 
@@ -104,7 +108,33 @@ export default function ProposalCard({ proposal: p, onDone }: { proposal: Propos
         </div>
       )}
 
+      {lesson && <LessonNotice lesson={lesson} onDeleted={() => setLesson(null)} />}
+
       {message && <p className="error">{message}</p>}
     </section>
+  );
+}
+
+// M-42: a new lesson is shown with a Delete button; nothing is shown when nothing was learned.
+function LessonNotice({ lesson, onDeleted }: { lesson: LessonResult; onDeleted: () => void }) {
+  const { name } = useName();
+  const [error, setError] = useState("");
+
+  if (lesson.outcome === "failed") return <p className="error">{lesson.message}</p>;
+  if (lesson.outcome !== "added" && lesson.outcome !== "replaced") return null;
+
+  async function remove() {
+    const result = await api.deleteLesson(lesson.lesson_id!, name);
+    if (result.ok) onDeleted();
+    else setError(result.message);
+  }
+
+  const replacing = lesson.replaced.length > 0 ? `, replacing lesson ${lesson.replaced.join(", ")}` : "";
+  return (
+    <div className="notice">
+      <strong>Lesson {lesson.lesson_id} added{replacing}:</strong> {lesson.text}{" "}
+      <button disabled={!name} onClick={remove}>Delete</button>
+      {error && <span className="error"> {error}</span>}
+    </div>
   );
 }

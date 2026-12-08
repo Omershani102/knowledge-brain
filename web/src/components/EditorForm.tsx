@@ -6,17 +6,19 @@ import { useLoad } from "../load";
 type Props = {
   initial: Content;
   submitLabel: string;
-  onSubmit: (content: Content) => Promise<ActionResult>;
+  onSubmit: (content: Content, lesson: string) => Promise<ActionResult>;
   onCancel: () => void;
   disabled?: boolean; // e.g. no name typed yet (U-2)
+  withLesson?: boolean; // edit-and-accept asks for an optional lesson (learning/spec.md M-36)
 };
 
-export default function EditorForm({ initial, submitLabel, onSubmit, onCancel, disabled = false }: Props) {
+export default function EditorForm({ initial, submitLabel, onSubmit, onCancel, disabled = false, withLesson = false }: Props) {
   const categories = useLoad(api.categories, []);
   const [title, setTitle] = useState(initial.title);
   const [category, setCategory] = useState(initial.category);
   const [tags, setTags] = useState(initial.tags.join(", "));
   const [body, setBody] = useState(initial.body);
+  const [lesson, setLesson] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -24,7 +26,7 @@ export default function EditorForm({ initial, submitLabel, onSubmit, onCancel, d
     event.preventDefault(); // the browser would otherwise reload the page
     setBusy(true);
     const tagList = tags.split(",").map((t) => t.trim()).filter(Boolean);
-    const result = await onSubmit({ title, category, tags: tagList, body });
+    const result = await onSubmit({ title, category, tags: tagList, body }, lesson.trim());
     setBusy(false);
     if (!result.ok) setMessage(result.message);
   }
@@ -40,6 +42,12 @@ export default function EditorForm({ initial, submitLabel, onSubmit, onCancel, d
       </label>
       <label>Tags (comma separated)<input value={tags} onChange={(e) => setTags(e.target.value)} /></label>
       <label>Body (Markdown)<textarea value={body} rows={14} maxLength={20000} required onChange={(e) => setBody(e.target.value)} /></label>
+      {withLesson && (
+        <label>
+          Lesson for future proposals (optional)
+          <input value={lesson} maxLength={1000} placeholder="When ..., do ..." onChange={(e) => setLesson(e.target.value)} />
+        </label>
+      )}
       {message && <p className="error">{message}</p>}
       <div className="actions">
         <button type="submit" disabled={busy || disabled}>{busy ? "Saving…" : submitLabel}</button>

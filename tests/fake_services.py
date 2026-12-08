@@ -38,11 +38,15 @@ class FakeModel:
         self.answers = list(answers)
         self.fail_on_call = fail_on_call
         self.prompts: list[str] = []
+        self.systems: list[str] = []  # the system prompt of each call, to check what reached it
+        self.steps: list[str] = []
 
     def ask(self, *, step: str, system: str, prompt: str, output_type: type, change_id: str | None = None) -> object:
         from knowledge_brain.core.model_client import ModelError
 
         self.prompts.append(prompt)
+        self.systems.append(system)
+        self.steps.append(step)
         if self.fail_on_call is not None and len(self.prompts) == self.fail_on_call:
             raise ModelError("fake model failure")
         return self.answers.pop(0)

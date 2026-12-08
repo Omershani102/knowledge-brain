@@ -14,7 +14,7 @@ from typing import Annotated, Any, Literal, get_args
 from fastapi import APIRouter, BackgroundTasks, HTTPException
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from knowledge_brain.core.db import connect
 from knowledge_brain.core.embedder import Embedder
@@ -22,6 +22,7 @@ from knowledge_brain.core.live_articles import Gap, list_gaps
 from knowledge_brain.core.model_client import ModelClient
 from knowledge_brain.maintenance import screens
 from knowledge_brain.maintenance.draft import Category
+from knowledge_brain.maintenance.learning.lessons import LessonResult, LessonRow, delete_lesson, learn, lesson_list
 from knowledge_brain.maintenance.process_change import (
     blocked_changes,
     claim_for_retry,
@@ -84,6 +85,13 @@ class WhoBody(BaseModel):
 
 class AcceptBody(WhoBody):
     edited: ArticleContent | None = None  # present for edit-and-accept
+    lesson: Reason | None = None  # edit-and-accept only (learning/spec.md M-36)
+
+    @model_validator(mode="after")
+    def lesson_needs_an_edit(self) -> "AcceptBody":
+        if self.lesson and self.edited is None:
+            raise ValueError("a lesson goes with edit-and-accept only")
+        return self
 
 
 class ReasonBody(WhoBody):
@@ -204,14 +212,38 @@ def build_api(
 
     # --- Proposals -----------------------------------------------------------
 
+    # The decision is saved first; only then, if the reviewer wrote something, is a lesson learned
+    # from it (learning/spec.md LT-3, M-44). The status code is the decision's, even if learning failed.
+
     @api.post("/proposals/{proposal_id}/accept")
     def accept(proposal_id: int, body: AcceptBody) -> JSONResponse:
         edited = body.edited.to_content() if body.edited else None
-        return _result(accept_proposal(database_url, get_embedder(), proposal_id, body.who, edited))
+        result = accept_proposal(database_url, get_embedder(), proposal_id, body.who, edited)
+        lesson = None
+        if result.outcome == "accepted" and body.lesson:
+            lesson = learn(database_url, get_model(), proposal_id, body.who, "edit", body.lesson)
+        return _result(result, lesson)
 
     @api.post("/proposals/{proposal_id}/reject")
     def reject(proposal_id: int, body: ReasonBody) -> JSONResponse:
-        return _result(reject_proposal(database_url, proposal_id, body.who, body.reason or None))
+        result = reject_proposal(database_url, proposal_id, body.who, body.reason or None)
+        lesson = None
+        if result.outcome == "rejected" and body.reason:
+            lesson = learn(database_url, get_model(), proposal_id, body.who, "reject", body.reason)
+        return _result(result, lesson)
+
+    # --- Lessons (learning/spec.md M-43) --------------------------------------
+
+    @api.get("/lessons")
+    def lessons() -> list[LessonRow]:
+        with connect(database_url) as conn:
+            return lesson_list(conn)
+
+    @api.post("/lessons/{lesson_id}/delete")
+    def remove_lesson(lesson_id: int, body: WhoBody) -> dict[str, str]:
+        if not delete_lesson(database_url, lesson_id, body.who):
+            raise HTTPException(404, NOT_FOUND)
+        return {"outcome": "deleted", "message": ""}
 
     # --- Articles ------------------------------------------------------------
 
@@ -275,9 +307,10 @@ def build_api(
     return api
 
 
-def _result(result: Result) -> JSONResponse:
+def _result(result: Result, lesson: LessonResult | None = None) -> JSONResponse:
     status = 404 if result.message == NOT_FOUND else STATUS_BY_OUTCOME[result.outcome]
-    return _json(status, result)
+    # `lesson` is what was learned from the reviewer's words, or null (M-42).
+    return _json(status, {**jsonable_encoder(result), "lesson": jsonable_encoder(lesson)})
 
 
 def _json(status: int, content: Any) -> JSONResponse:

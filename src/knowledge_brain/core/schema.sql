@@ -56,6 +56,21 @@ CREATE TABLE IF NOT EXISTS proposals (
     final_article   jsonb
 );
 
+-- Lessons the reviewers taught (maintenance/learning/spec.md LT-2). Rows are never removed:
+-- a replaced or deleted lesson stays for the record and is filtered out of the prompts.
+CREATE TABLE IF NOT EXISTS lessons (
+    id          integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    text        text NOT NULL CHECK (length(text) BETWEEN 1 AND 300),  -- the tidied lesson (M-38)
+    source      text NOT NULL CHECK (source IN ('reject', 'edit')),
+    source_text text NOT NULL,                       -- what the reviewer typed
+    proposal_id integer NOT NULL REFERENCES proposals (id),
+    created_by  text NOT NULL,
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    replaced_by integer REFERENCES lessons (id),     -- a newer lesson replaced it (M-39)
+    deleted_by  text,                                -- a person deleted it (M-43)
+    deleted_at  timestamptz
+);
+
 -- Rows are only ever inserted, never updated or deleted (M-17).
 CREATE TABLE IF NOT EXISTS article_versions (
     article_id  text NOT NULL REFERENCES articles (id),

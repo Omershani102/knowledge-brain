@@ -126,8 +126,27 @@ export type ChangeForm = {
   description: string;
 };
 
+// What was learned from a reviewer's reason or lesson (learning/spec.md M-42).
+export type LessonResult = {
+  outcome: "added" | "replaced" | "known" | "skipped" | "failed";
+  message: string;
+  lesson_id: number | null;
+  text: string | null;
+  replaced: number[];
+};
+
+// One row of the lessons screen (M-43).
+export type Lesson = { id: number; text: string; created_by: string; created_at: string; proposal_id: number; change_id: string };
+
 // What every action answers (UT-4). `message` is shown as it is.
-export type ActionResult = { ok: boolean; outcome: string; message: string; blocking_proposal?: number | null; waits_for?: number[] };
+export type ActionResult = {
+  ok: boolean;
+  outcome: string;
+  message: string;
+  blocking_proposal?: number | null;
+  waits_for?: number[];
+  lesson?: LessonResult | null; // accept and reject only
+};
 
 // ---------------------------------------------------------------------------
 // The two ways of calling the server
@@ -171,6 +190,7 @@ async function act(method: "POST" | "PUT", path: string, body?: unknown): Promis
     message: data.message ?? data.detail ?? (response.ok ? "" : UNREACHABLE),
     blocking_proposal: data.blocking_proposal,
     waits_for: data.waits_for,
+    lesson: data.lesson,
   };
 }
 
@@ -186,10 +206,13 @@ export const api = {
   notRelevant: (id: string, who: string, reason: string) =>
     act("POST", `/api/changes/${encodeURIComponent(id)}/not-relevant`, { who, reason: reason || null }),
 
-  accept: (proposalId: number, who: string, edited?: Content) =>
-    act("POST", `/api/proposals/${proposalId}/accept`, { who, edited: edited ?? null }),
+  accept: (proposalId: number, who: string, edited?: Content, lesson?: string) =>
+    act("POST", `/api/proposals/${proposalId}/accept`, { who, edited: edited ?? null, lesson: lesson || null }),
   reject: (proposalId: number, who: string, reason: string) =>
     act("POST", `/api/proposals/${proposalId}/reject`, { who, reason: reason || null }),
+
+  lessons: () => read<Lesson[]>("/api/lessons"),
+  deleteLesson: (id: number, who: string) => act("POST", `/api/lessons/${id}/delete`, { who }),
 
   categories: () => read<string[]>("/api/categories"),
   articles: (q: string, by: SearchBy, category: string) =>

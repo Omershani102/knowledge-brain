@@ -1,6 +1,8 @@
 # Learning from feedback
 
-- **Owns:** turning a reviewer's reject or edit into a short rule, keeping rules free of duplicates and contradictions, and giving the relevant rules to the model when proposals are drafted (part D of the brief). Spec: `spec.md` here.
-- **Status:** product spec approved; technical spec, tests and code not written yet. The code's location is decided in the technical spec (it serves the write side, so expect it under `src/knowledge_brain/maintenance/`).
-- **Rules that hold:** a rule shapes proposals only, never live content; it is saved at once with a notice to edit or delete; only relevant rules reach the prompt; no similarity threshold (D-30).
-- **Sources behind the design:** listed in `docs/design.md`, D-30.
+- **Owns:** turning a reviewer's reject reason or edit lesson into a short lesson, keeping one current lesson per topic (the newest wins), and giving every active lesson to the model when proposals are made (part D of the brief). Spec: `spec.md` here (M-36 to M-44, D-38).
+- **Code:** `lessons.py` (the table, the prompt section, `learn`), `write_lesson.py` (the model call and its checks), `prompts.py` (the write-lesson prompt). The table is in `core/schema.sql`; the endpoints in `app/api.py`; the screens in `web/src/pages/LessonsPage.tsx` and `ProposalCard.tsx`.
+- **Status:** built and tested, stage 7 (2026-12-08).
+- **Rules that hold:** a lesson shapes proposals only, never live content; the model only answers add, replace, none or skip, and code saves; a replaced or deleted lesson is kept but never reaches the prompt; learning never blocks the reject or accept (M-44).
+- **Tests:** `uv run pytest tests/maintenance/test_lessons.py tests/app/test_lessons_api.py` (fake model, free). A real-model run costs money: ask first.
+- **Sources behind the design:** `docs/design.md`, D-38 (and D-30, which it supersedes).

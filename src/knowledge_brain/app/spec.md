@@ -13,7 +13,7 @@ The order for this part: product spec → technical spec → tests → code, eac
 Every screen of the app, for both users:
 - **Enablement team:** the review queue, the change pages, the article library and article pages, the editor, the manual change form, the gaps list.
 - **Support agent:** the ask screen (a conversation).
-- **Learning (M-30 to M-35):** not built here. The screens keep a place for it (U-18).
+- **Learning (M-36 to M-44):** specified in `src/knowledge_brain/maintenance/learning/spec.md` (D-38); its screens are built in stage 7 (U-18).
 
 ## Requirements
 
@@ -92,7 +92,7 @@ Every screen of the app, for both users:
 
 ### Room for learning (built in stage 7)
 
-- **U-18:** The screens leave a place for: the notice after a reject or an edit-and-accept (M-31), the rules applied on each proposal (M-34), and a rules list in the menu (M-35). Nothing of it is shown until learning is built.
+- **U-18:** Learning on the screens (stage 7, D-38): the reject box is unchanged and its reason is what a lesson is learned from; edit-and-accept has an optional lesson field; after a decision the card shows "Lesson N added" with Delete (M-42); a Lessons item in the menu lists the active lessons, each with Delete (M-43). The card does not show which lessons were used.
 
 ## The full loop, through the screens
 
@@ -220,7 +220,7 @@ Gaps and ask:
 
 ## UT-10: Room for learning (U-18)
 
-- The proposal card has an empty place for "rules applied"; there is no `rules` field in the API yet and no menu item. Stage 7 adds the field, the notice after a reject or edit, and the rules list.
+- Built in stage 7 as `learning/spec.md` LT-4 and LT-7 say: `lesson` on the accept and reject answers, `GET /api/lessons`, `POST /api/lessons/{id}/delete`, the notice on the card and `LessonsPage.tsx`.
 
 ## UT-11: Version history (U-19, U-20, M-18, D-37)
 

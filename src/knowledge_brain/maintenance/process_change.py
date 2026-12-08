@@ -27,6 +27,7 @@ from knowledge_brain.core.embedder import Embedder
 from knowledge_brain.maintenance.decide import DecideAnswer, DecisionError, decide
 from knowledge_brain.maintenance.draft import EditError, FormatError, draft_new_article, draft_update
 from knowledge_brain.maintenance.find_candidates import Candidate, find_candidates
+from knowledge_brain.maintenance.learning.lessons import active_lessons, lessons_document
 from knowledge_brain.maintenance.receive_changes import ProductChange, claim_change
 from knowledge_brain.core.model_client import ModelClient, ModelError
 
@@ -82,16 +83,18 @@ def process_change(
                 (row["id"], row["title"], row["category"])
                 for row in conn.execute("SELECT id, title, category FROM live_articles ORDER BY id")
             ]
+            # Read once, so every call of this change sees the same lessons (learning/spec.md LT-5).
+            lessons = lessons_document(active_lessons(conn))
         if not candidates:
             proposals: list[Proposal] = []
         else:
-            answer = decide(model, change, candidates, today)
+            answer = decide(model, change, candidates, today, lessons=lessons)
             # Step 4b: checked before drafting, so a blocked change costs no draft calls.
             touched = [d.article_id for d in answer.decisions if d.action != "none"]
             with connect(database_url) as conn:
                 if blockers := blocking_proposals(conn, change_id, touched):
                     raise ChangeBlocked(blockers)
-            proposals = draft_proposals(model, change, candidates, answer, existing, today)
+            proposals = draft_proposals(model, change, candidates, answer, existing, today, lessons)
         with connect(database_url) as conn:
             save_proposals(conn, change_id, proposals)
         log.info("Processed %s: %d proposal(s).", change_id, len(proposals))
@@ -114,6 +117,7 @@ def draft_proposals(
     answer: DecideAnswer,
     existing: list[tuple[str, str, str]],
     today: date,
+    lessons: str = "",
 ) -> list[Proposal]:
     """Draft a proposal for each article the decision says to change, and a new article if needed."""
     by_id = {c.article_id: c for c in candidates}
@@ -122,7 +126,7 @@ def draft_proposals(
         article = by_id[decision.article_id]
         if decision.action == "update":
             # D-22: the draft sees what the decide step found.
-            draft = draft_update(model, change, article, today, decision)
+            draft = draft_update(model, change, article, today, decision, lessons=lessons)
             proposals.append(
                 Proposal("update", article.article_id, article.version, draft.reason, edits=[e.model_dump() for e in draft.edits])
             )
@@ -131,7 +135,7 @@ def draft_proposals(
             proposals.append(Proposal("archive", article.article_id, article.version, decision.reason))
         # 'none': no proposal (Prop-3).
     if answer.needs_new_article:
-        new = draft_new_article(model, change, existing, answer.new_article_reason, today)
+        new = draft_new_article(model, change, existing, answer.new_article_reason, today, lessons=lessons)
         proposals.append(
             Proposal(
                 "new",

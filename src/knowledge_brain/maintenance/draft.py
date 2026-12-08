@@ -46,6 +46,7 @@ def draft_update(
     today: date,
     decision: ArticleDecision | None = None,
     step: str = "draft",
+    lessons: str = "",
 ) -> DraftEdits:
     """Ask the model for edits to one article, then check they apply. Raises ModelError or EditError.
 
@@ -64,7 +65,7 @@ def draft_update(
     )
     draft = model.ask(
         step=step,
-        system=build_draft_system_prompt(),
+        system=build_draft_system_prompt(lessons),
         prompt=prompt,
         output_type=DraftEdits,
         change_id=change.id,
@@ -142,6 +143,7 @@ def draft_new_article(
     why_needed: str,
     today: date,
     step: str = "draft_new_article",
+    lessons: str = "",
 ) -> NewArticleDraft:
     """Ask the model for a new article, then check its format. Raises ModelError or FormatError.
 
@@ -159,7 +161,7 @@ def draft_new_article(
     )
     draft = model.ask(
         step=step,
-        system=build_new_article_system_prompt(),
+        system=build_new_article_system_prompt(lessons),
         prompt=prompt,
         output_type=NewArticleDraft,
         change_id=change.id,

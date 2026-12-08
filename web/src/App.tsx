@@ -7,6 +7,7 @@ import ChangePage from "./pages/ChangePage";
 import EditorPage from "./pages/EditorPage";
 import GapsPage from "./pages/GapsPage";
 import HistoryPage from "./pages/HistoryPage";
+import LessonsPage from "./pages/LessonsPage";
 import LibraryPage from "./pages/LibraryPage";
 import NewChangePage from "./pages/NewChangePage";
 import QueuePage from "./pages/QueuePage";
@@ -21,6 +22,7 @@ export default function App() {
         <nav>
           <NavLink to="/" end>Review queue</NavLink>
           <NavLink to="/history">History</NavLink>
+          <NavLink to="/lessons">Lessons</NavLink>
           <NavLink to="/library">Library</NavLink>
           <NavLink to="/new-change">New change</NavLink>
           <NavLink to="/gaps">Gaps</NavLink>
@@ -36,6 +38,7 @@ export default function App() {
           <Route path="/" element={<QueuePage />} />
           <Route path="/changes/:id" element={<ChangePage />} />
           <Route path="/history" element={<HistoryPage />} />
+          <Route path="/lessons" element={<LessonsPage />} />
           <Route path="/library" element={<LibraryPage />} />
           <Route path="/articles/:id" element={<ArticlePage />} />
           <Route path="/articles/:id/edit" element={<EditorPage />} />

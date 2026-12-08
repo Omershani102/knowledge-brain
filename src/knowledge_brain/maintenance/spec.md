@@ -69,7 +69,7 @@ Each requirement has an ID, so every test can name the requirement it proves.
 
 ### Learning from feedback
 
-Moved to `src/knowledge_brain/maintenance/learning/spec.md` (M-19, M-20, M-30 to M-35 keep their IDs). Required by the brief, so not in Later.
+Moved to `src/knowledge_brain/maintenance/learning/spec.md` (M-19, M-20, and M-36 to M-44 since D-38; M-30 to M-35 were withdrawn). Required by the brief, so not in Later.
 
 ### The contract with the read side
 
@@ -132,7 +132,7 @@ Ideas discussed and deferred, with the reason. They feed "areas to improve" in t
 - **L-4:** A "write an article about this" button next to each gap, creating a new-article proposal through the manual-change flow. Deferred: not in the brief.
 - **L-5:** Scan for already-outdated articles at load time (the brief says some may be). Deferred: the brief asks only to react to changes, and the feed's changes surface most of them.
 - **L-6:** A change can propose to restore an archived article (e.g. a removed feature comes back), as a fourth proposal type. Deferred: not in the brief, and none of the 4 changes needs it.
-- **L-8, L-9:** moved to `src/knowledge_brain/maintenance/learning/spec.md`.
+- **L-8 to L-13:** in `src/knowledge_brain/maintenance/learning/spec.md`.
 
 ## Open questions
 
@@ -152,7 +152,7 @@ The original questions keep their numbers so earlier notes still match.
 
 ### Closed (2026-12-08, recorded in `docs/design.md` as D-30)
 
-- **4. Learning approach:** rules the model writes from rejects with a reason and from edits, saved and active at once, with a notice to edit or delete. Only the relevant rules are given to the model, and a new rule is checked against similar ones (M-30 to M-35). Examples from past decisions are the scale path (L-8). Specified in `src/knowledge_brain/maintenance/learning/spec.md`.
+- **4. Learning approach:** rules the model writes from rejects with a reason and from edits, saved and active at once, with a notice to edit or delete. Only the relevant rules are given to the model, and a new rule is checked against similar ones (M-30 to M-35). Examples from past decisions are the scale path (L-8). Specified in `src/knowledge_brain/maintenance/learning/spec.md`. Superseded on 2026-12-08 by D-38: lessons the reviewer teaches, tidied by a model call, all of them in every prompt.
 
 ### Closed (2026-12-07, recorded in `docs/design.md` as D-23)
 

@@ -43,11 +43,17 @@ class DecisionError(Exception):
 
 
 def decide(
-    model: ModelClient, change: ProductChange, candidates: list[Candidate], today: date, step: str = "decide"
+    model: ModelClient,
+    change: ProductChange,
+    candidates: list[Candidate],
+    today: date,
+    step: str = "decide",
+    lessons: str = "",
 ) -> DecideAnswer:
     """Ask the model about every candidate, then check the answer. Raises ModelError or DecisionError.
 
     `step` labels the call in model_calls, so eval runs can be told apart from the app's.
+    `lessons` is the reviewers' lessons document (learning/spec.md LT-5), empty when there are none.
     """
     prompt = build_decide_user_prompt(
         [(c.article_id, c.title, c.category, c.body) for c in candidates],
@@ -60,7 +66,7 @@ def decide(
     )
     answer = model.ask(
         step=step,
-        system=build_decide_system_prompt(),
+        system=build_decide_system_prompt(lessons),
         prompt=prompt,
         output_type=DecideAnswer,
         change_id=change.id,

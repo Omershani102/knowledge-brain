@@ -98,7 +98,7 @@ def accept_proposal(
             log.warning("Accepting proposal %s failed (%s).", proposal_id, type(exc).__name__)
             return Result("failed", ACCEPT_FAILED)
 
-    # The reviewer's version is kept beside the proposal's own text, so learning can compare them (M-30).
+    # The reviewer's version is kept beside the proposal's own text, so the two can be compared later.
     final = Jsonb(asdict(edited)) if edited is not None else None
     with connect(database_url) as conn, conn.transaction():
         # Lock the proposal: two accepts of the same proposal can't both pass the check below.

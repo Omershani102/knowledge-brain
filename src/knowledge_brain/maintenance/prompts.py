@@ -1,4 +1,4 @@
-"""Prompts for the maintenance model calls. Draft for review; not wired in yet.
+"""Prompts for the maintenance model calls.
 
 The decide prompt (T-3 step 4) is built from sections in XML tags, each with one job,
 in the order the model needs them:
@@ -176,9 +176,9 @@ Why this is bad: the forms still work until March 1. Archiving hides a true arti
 </examples>"""
 
 
-def build_decide_system_prompt() -> str:
-    """Fixed text, identical on every call."""
-    return "\n\n".join(
+def build_decide_system_prompt(lessons: str = "") -> str:
+    """Fixed text, then the reviewers' lessons (learning/spec.md LT-5): the same on every call until a lesson changes."""
+    return _with_lessons(
         [
             DECIDE_TASK,
             DECIDE_CONTEXT,
@@ -188,8 +188,15 @@ def build_decide_system_prompt() -> str:
             DECIDE_OUTPUT_RULES,
             DECIDE_DATA_RULES,
             DECIDE_EXAMPLES,
-        ]
+        ],
+        lessons,
     )
+
+
+def _with_lessons(sections: list[str], lessons: str) -> str:
+    """The fixed sections, then the lessons last, so the fixed part stays one shared prefix (LT-5).
+    With no lessons the prompt is exactly the fixed text."""
+    return "\n\n".join(sections + ([lessons] if lessons else []))
 
 
 def build_decide_user_prompt(
@@ -293,10 +300,10 @@ Why this is right: the article is still true today, so nothing is deleted; the n
 </examples>"""
 
 
-def build_draft_system_prompt() -> str:
-    """Fixed text, identical on every call."""
-    return "\n\n".join(
-        [DRAFT_TASK, DRAFT_CONTEXT, DRAFT_RULES, DRAFT_STEPS, DRAFT_OUTPUT_RULES, DECIDE_DATA_RULES, DRAFT_EXAMPLES]
+def build_draft_system_prompt(lessons: str = "") -> str:
+    """Fixed text, then the reviewers' lessons (LT-5)."""
+    return _with_lessons(
+        [DRAFT_TASK, DRAFT_CONTEXT, DRAFT_RULES, DRAFT_STEPS, DRAFT_OUTPUT_RULES, DECIDE_DATA_RULES, DRAFT_EXAMPLES], lessons
     )
 
 
@@ -422,9 +429,9 @@ Why this is right: it starts with what the feature is and why, then who gets it,
 </examples>"""
 
 
-def build_new_article_system_prompt() -> str:
-    """Fixed text, identical on every call."""
-    return "\n\n".join(
+def build_new_article_system_prompt(lessons: str = "") -> str:
+    """Fixed text, then the reviewers' lessons (LT-5)."""
+    return _with_lessons(
         [
             NEW_ARTICLE_TASK,
             NEW_ARTICLE_CONTEXT,
@@ -434,7 +441,8 @@ def build_new_article_system_prompt() -> str:
             NEW_ARTICLE_OUTPUT_RULES,
             DECIDE_DATA_RULES,
             NEW_ARTICLE_EXAMPLE,
-        ]
+        ],
+        lessons,
     )
 
 
