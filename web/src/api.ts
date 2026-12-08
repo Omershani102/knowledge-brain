@@ -60,6 +60,8 @@ export type ChangePage = {
 };
 
 export type ArticleRow = { id: string; title: string; category: string; tags: string[]; archived: boolean };
+// What the library search box searches (U-12): words in the title and text, or the article's ID.
+export type SearchBy = "text" | "id";
 
 export type ArticlePage = Content & {
   id: string;
@@ -160,8 +162,8 @@ export const api = {
     act("POST", `/api/proposals/${proposalId}/reject`, { who, reason: reason || null }),
 
   categories: () => read<string[]>("/api/categories"),
-  articles: (q: string, category: string) =>
-    read<ArticleRow[]>(`/api/articles?${new URLSearchParams({ q, category })}`),
+  articles: (q: string, by: SearchBy, category: string) =>
+    read<ArticleRow[]>(`/api/articles?${new URLSearchParams({ q, by, category })}`),
   article: (id: string) => read<ArticlePage>(`/api/articles/${encodeURIComponent(id)}`),
   editArticle: (id: string, who: string, content: Content) =>
     act("PUT", `/api/articles/${encodeURIComponent(id)}`, { who, ...content }),

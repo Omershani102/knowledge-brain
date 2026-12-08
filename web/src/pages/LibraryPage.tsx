@@ -1,7 +1,7 @@
-// The library (U-12): every article, filtered by category and searched by words. Archived ones come last.
+// The library (U-12): every article, filtered by category and searched by words or by ID. Archived ones come last.
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { api } from "../api";
+import { api, type SearchBy } from "../api";
 import { useLoad } from "../load";
 
 export default function LibraryPage() {
@@ -9,20 +9,34 @@ export default function LibraryPage() {
   // so answers can't come back out of order and show results for an older word.
   const [typed, setTyped] = useState("");
   const [q, setQ] = useState("");
+  // Same as with the words: the choice in the menu takes effect on submit, together with what was typed.
+  const [typedBy, setTypedBy] = useState<SearchBy>("text");
+  const [by, setBy] = useState<SearchBy>("text");
   const [category, setCategory] = useState("");
   const categories = useLoad(api.categories, []);
-  const { data, error } = useLoad(() => api.articles(q, category), [q, category]);
+  const { data, error } = useLoad(() => api.articles(q, by, category), [q, by, category]);
 
   function search(event: FormEvent) {
     event.preventDefault();
     setQ(typed.trim());
+    setBy(typedBy);
   }
 
   return (
     <>
       <h1>Library</h1>
       <form className="filters" onSubmit={search}>
-        <input type="search" value={typed} maxLength={200} placeholder="Search words, e.g. Gantt" onChange={(e) => setTyped(e.target.value)} />
+        <select value={typedBy} aria-label="Search by" onChange={(e) => setTypedBy(e.target.value as SearchBy)}>
+          <option value="text">Search by text</option>
+          <option value="id">Search by ID</option>
+        </select>
+        <input
+          type="search"
+          value={typed}
+          maxLength={200}
+          placeholder={typedBy === "id" ? "e.g. kb-024 or 024" : "Search words, e.g. Gantt"}
+          onChange={(e) => setTyped(e.target.value)}
+        />
         <button type="submit">Search</button>
         <select value={category} onChange={(e) => setCategory(e.target.value)}>
           <option value="">All categories</option>

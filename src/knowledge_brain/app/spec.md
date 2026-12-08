@@ -53,7 +53,7 @@ Every screen of the app, for both users:
 
 ### Articles
 
-- **U-12:** The library lists every article with its title, category and tags. It can be filtered by category and searched by words in the title and text (D-32). Archived articles are listed last, labelled "archived".
+- **U-12:** The library lists every article with its title, category and tags. It can be filtered by category and searched either by words in the title and text, or by ID, whole or in part (e.g. `kb-024` or `024`); a choice next to the search box says which, words by default (D-32). Archived articles are listed last, labelled "archived".
 - **U-13:** Each article has its own page: the live version, formatted, with its version number and when, by whom and how it last changed (initial load, accepted proposal, manual edit). Citations from the ask screen link here. An archived article's page still opens and says it is archived. The page has Edit and Archive; Archive asks to confirm first.
 - **U-10:** One editor, used in two places (D-32):
   - **Manual edit** (Edit on an article page): filled in with the live version; Save creates a new live version (M-15).
@@ -155,7 +155,7 @@ Proposals:
 
 Articles:
 - `GET /api/categories`: the five categories (from the one `Category` type in `maintenance/draft.py`).
-- `GET /api/articles?q=&category=`: `[{id, title, category, tags, archived}]`; live ones by title, then archived ones (U-12). `q` uses the Postgres full-text index of the live version, as `keyword_search` does, over archived articles too.
+- `GET /api/articles?q=&by=&category=`: `[{id, title, category, tags, archived}]`; live ones by title, then archived ones (U-12). `by` is `text` (the default) or `id`. With `text`, `q` uses the Postgres full-text index of the live version, as `keyword_search` does, over archived articles too; with `id`, `q` matches any part of the ID, case ignored.
 - `GET /api/articles/{id}`: the live version (`title`, `category`, `tags`, `body`, `version`), `archived`, `last_change` (`{at, by, source, proposal_id, change_id}`), `pending_proposal` (`{id, change_id}` or null, U-11). Archived articles too (U-13).
 - `PUT /api/articles/{id}`: `{who, title, category, tags, body}`, the manual edit (M-15).
 - `POST /api/articles/{id}/archive`: `{who}` (M-16).
@@ -250,7 +250,7 @@ No unit tests for the TypeScript: the front holds no rules of its own.
 
 ### Articles
 
-- **UI-17 (U-12):** the list has every article, archived ones last and flagged; `category=Views` returns only Views; `q=Gantt` returns exactly the articles whose live text contains it, an archived one included.
+- **UI-17 (U-12):** the list has every article, archived ones last and flagged; `category=Views` returns only Views; `q=Gantt` returns exactly the articles whose live text contains it, an archived one included. With `by=id`, `q=kb-002`, `q=002` and `q=KB-002` each return only kb-002; with `by=text` (the default), `q=kb-002` finds nothing, since an ID is not a word in the text; any other `by` is a 422.
 - **UI-18 (U-13):** an article page has its live version number and `last_change` (when, by whom, how; for an accepted proposal, its proposal and change); `pending_proposal` while one is pending; an archived article is still returned, with `archived` true.
 - **UI-19 (U-10, M-15):** a manual edit of all four fields: 200, a new live version with `source` manual and the four new values.
 - **UI-20 (U-11, M-24):** a manual edit or archive of an article with a pending proposal: 409 with the proposal's ID, and nothing is written.

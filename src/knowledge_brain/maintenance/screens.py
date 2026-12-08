@@ -278,19 +278,27 @@ class ArticleRow:
     archived: bool
 
 
-def article_list(conn: psycopg.Connection[DictRow], q: str | None = None, category: str | None = None) -> list[ArticleRow]:
-    """Every article's live version, archived ones last. `q` must match all its words, like a search box
-    (websearch_to_tsquery), unlike the write side's search, which ranks any shared word (core/search.py)."""
+SearchBy = Literal["text", "id"]
+
+
+def article_list(
+    conn: psycopg.Connection[DictRow], q: str | None = None, category: str | None = None, by: SearchBy = "text"
+) -> list[ArticleRow]:
+    """Every article's live version, archived ones last (U-12). By text, `q` must match all its words, like a
+    search box (websearch_to_tsquery), unlike the write side's search, which ranks any shared word
+    (core/search.py). By ID, `q` is any part of the ID, case ignored: people often remember only the number."""
     rows = conn.execute(
         """
         SELECT a.id, v.title, v.category, v.tags, a.archived
         FROM articles a
         JOIN article_versions v ON v.article_id = a.id AND v.version = a.live_version
-        WHERE (%(q)s::text IS NULL OR v.search_text @@ websearch_to_tsquery('english', %(q)s))
+        WHERE (%(q)s::text IS NULL
+               OR (%(by)s = 'text' AND v.search_text @@ websearch_to_tsquery('english', %(q)s))
+               OR (%(by)s = 'id' AND a.id ILIKE '%%' || %(q)s || '%%'))
           AND (%(category)s::text IS NULL OR v.category = %(category)s)
         ORDER BY a.archived, v.title, a.id
         """,
-        {"q": q or None, "category": category or None},
+        {"q": q or None, "by": by, "category": category or None},
     ).fetchall()
     return [ArticleRow(r["id"], r["title"], r["category"], r["tags"], r["archived"]) for r in rows]
 

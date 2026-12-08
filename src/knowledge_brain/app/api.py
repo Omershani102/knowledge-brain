@@ -215,9 +215,10 @@ def build_api(
         return list(get_args(Category))
 
     @api.get("/articles")
-    def articles(q: str | None = None, category: str | None = None) -> list[screens.ArticleRow]:
+    def articles(q: str | None = None, category: str | None = None, by: screens.SearchBy = "text") -> list[screens.ArticleRow]:
+        # FastAPI checks `by` against the Literal: anything but "text" or "id" is a 422.
         with connect(database_url) as conn:
-            return screens.article_list(conn, (q or "").strip()[:200] or None, category or None)
+            return screens.article_list(conn, (q or "").strip()[:200] or None, category or None, by)
 
     @api.get("/articles/{article_id}")
     def article(article_id: str) -> screens.ArticlePage:
