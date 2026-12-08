@@ -1,7 +1,8 @@
 """The support agent: one question in, one reply out (support_agent/spec.md T-1, D-29).
 
 A workflow, not an agent loop: the steps are known in advance, so code runs them and the
-model makes one narrow decision.
+model makes narrow decisions inside them.
+0. Rewrite (one model call, follow-ups only): the last question as a full question (T-0).
 1. Search (code): the top K live articles, through core/live_articles.py only.
 2. Answer (one model call): structured output with exact quotes.
 3. Verify (code): every quote is in the article it names. On a problem, one retry told
@@ -13,6 +14,7 @@ The eval script calls this same function, so it measures the code that runs in t
 
 import logging
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Literal
@@ -24,13 +26,25 @@ from knowledge_brain.core.db import connect
 from knowledge_brain.core.embedder import Embedder
 from knowledge_brain.core.live_articles import GapReason, LiveArticle, record_gap, search_articles
 from knowledge_brain.core.model_client import ModelClient, ModelError
-from knowledge_brain.support_agent.prompts import build_answer_system_prompt, build_answer_user_prompt
+from knowledge_brain.support_agent.prompts import (
+    build_answer_system_prompt,
+    build_answer_user_prompt,
+    build_rewrite_system_prompt,
+    build_rewrite_user_prompt,
+)
 
 log = logging.getLogger("knowledge_brain.agent")
 
 # Fixed texts: the asker sees these, never internal details (A-6).
 DECLINED = "The help-center articles don't answer this question, so there's no answer to give. It was recorded for the enablement team."
 FAILED = "Couldn't answer right now. Try again."
+
+# A follow-up rarely leans further back; this bounds the rewrite prompt (T-0).
+MAX_HISTORY_TURNS = 6
+
+
+class StandaloneQuestion(BaseModel):
+    question: str
 
 
 class Citation(BaseModel):
@@ -59,9 +73,19 @@ class Source:
 
 
 @dataclass(frozen=True)
+class Turn:
+    """One earlier exchange in the conversation, as the screen showed it."""
+
+    question: str
+    reply_text: str
+
+
+@dataclass(frozen=True)
 class Reply:
     kind: Literal["answered", "declined", "failed"]
     text: str
+    # The full question the agent answered (A-8): the rewrite of a follow-up, or the question as asked.
+    question: str
     sources: list[Source] = field(default_factory=list)
     gap_reason: GapReason | None = None
 
@@ -72,15 +96,23 @@ def answer_question(
     model: ModelClient,
     question: str,
     today: date,
+    history: Sequence[Turn] = (),
     k: int | None = None,
     step_prefix: str = "answer",
 ) -> Reply:
-    """Answer one question from the live articles. Never raises: a failure is a Reply (A-6).
+    """Answer one question in a conversation from the live articles. Never raises: a failure is a Reply (A-6).
 
-    `k` overrides the setting (for measurements); `step_prefix` labels the calls in
-    model_calls, so eval runs can be told apart from the app's.
+    `history` is the conversation so far, oldest first, kept by the caller (T-0). `k` overrides
+    the setting (for measurements); `step_prefix` labels the calls in model_calls, so eval runs
+    can be told apart from the app's.
     """
     settings = get_settings()
+    if history:
+        try:
+            question = rewrite_question(model, history, question, step=f"{step_prefix}_rewrite")
+        except ModelError as exc:
+            log.warning("rewrite model call failed: %s", exc)
+            return Reply("failed", FAILED, question)
     try:
         with connect(database_url) as conn:
             articles = search_articles(
@@ -88,7 +120,7 @@ def answer_question(
             )
     except Exception as exc:
         log.warning("answer search failed: %s", type(exc).__name__)
-        return Reply("failed", FAILED)
+        return Reply("failed", FAILED, question)
 
     if not articles:
         # Nothing to answer from: a decline, with no model call (Ans-8).
@@ -113,13 +145,26 @@ def answer_question(
             problems = verify(draft, articles)
     except ModelError as exc:
         log.warning("answer model call failed: %s", exc)
-        return Reply("failed", FAILED)
+        return Reply("failed", FAILED, question)
 
     if draft.status == "not_covered":
         return _decline(database_url, question, "not_covered")
     if problems:
         return _decline(database_url, question, "not_verified")
-    return Reply("answered", draft.answer, _sources(draft, articles))
+    return Reply("answered", draft.answer, question, _sources(draft, articles))
+
+
+def rewrite_question(model: ModelClient, history: Sequence[Turn], question: str, step: str = "rewrite") -> str:
+    """The last question written out in full, from the last MAX_HISTORY_TURNS turns. Raises ModelError."""
+    recent = [(t.question, t.reply_text) for t in history[-MAX_HISTORY_TURNS:]]
+    rewritten = model.ask(
+        step=step,
+        system=build_rewrite_system_prompt(),
+        prompt=build_rewrite_user_prompt(recent, question),
+        output_type=StandaloneQuestion,
+    )
+    # An empty rewrite would search for nothing; the question as asked is the safer input.
+    return rewritten.question.strip() or question
 
 
 def verify(draft: AnswerDraft, articles: list[LiveArticle]) -> list[str]:
@@ -177,4 +222,4 @@ def _decline(database_url: str | None, question: str, reason: GapReason) -> Repl
     except Exception as exc:
         # The decline is still the right reply; only the gap list misses one entry.
         log.warning("recording a gap failed: %s", type(exc).__name__)
-    return Reply("declined", DECLINED, gap_reason=reason)
+    return Reply("declined", DECLINED, question, gap_reason=reason)

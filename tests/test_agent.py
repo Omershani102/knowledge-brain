@@ -1,4 +1,4 @@
-"""Tests Ans-1 to Ans-10 from support_agent/spec.md. A fake model and a fake embedder, so free."""
+"""Tests Ans-1 to Ans-16 from support_agent/spec.md. A fake model and a fake embedder, so free."""
 
 from datetime import date
 
@@ -13,6 +13,8 @@ from knowledge_brain.support_agent.agent import (
     AnswerDraft,
     Citation,
     Source,
+    StandaloneQuestion,
+    Turn,
     answer_question,
     verify,
 )
@@ -162,3 +164,72 @@ def test_ans_10_archived_article_never_reaches_the_model(db: psycopg.Connection[
 
     assert "kb-099" not in model.prompts[0] and "20 labels" not in model.prompts[0]
     assert "kb-006" in model.prompts[0]
+
+
+FOLLOW_UP = "And how many can it have?"
+HISTORY = [Turn("What is a Status column?", "EARLIER-ANSWER: a column of labels [1].")]
+
+
+def test_ans_11_follow_up_is_rewritten_and_used(db: psycopg.Connection[DictRow], test_db_url: str) -> None:
+    add_article(db, "kb-006", "Status columns", BODY)
+    embedder = FakeEmbedder()
+    model = FakeModel([StandaloneQuestion(question=QUESTION), GOOD])
+
+    reply = answer_question(test_db_url, embedder, model, FOLLOW_UP, TODAY, history=HISTORY)
+
+    assert "What is a Status column?" in model.prompts[0] and FOLLOW_UP in model.prompts[0]
+    assert f"<question>\n{QUESTION}\n</question>" in model.prompts[1]
+    assert embedder.calls == [[QUESTION]]  # search used the full question
+    assert reply.kind == "answered" and reply.question == QUESTION
+
+
+def test_ans_12_no_history_no_rewrite(db: psycopg.Connection[DictRow], test_db_url: str) -> None:
+    add_article(db, "kb-006", "Status columns", BODY)
+    model = FakeModel([GOOD])
+
+    reply = ask(test_db_url, model)
+
+    assert len(model.prompts) == 1 and reply.question == QUESTION
+
+
+def test_ans_13_decline_records_the_full_question(db: psycopg.Connection[DictRow], test_db_url: str) -> None:
+    add_article(db, "kb-006", "Status columns", BODY)
+    model = FakeModel([StandaloneQuestion(question=QUESTION), NOT_COVERED])
+
+    reply = answer_question(test_db_url, FakeEmbedder(), model, FOLLOW_UP, TODAY, history=HISTORY)
+
+    assert reply.kind == "declined" and reply.question == QUESTION
+    [gap] = list_gaps(db)
+    assert gap.question == QUESTION
+
+
+def test_ans_14_only_the_last_6_turns_reach_the_rewrite(db: psycopg.Connection[DictRow], test_db_url: str) -> None:
+    add_article(db, "kb-006", "Status columns", BODY)
+    history = [Turn(f"old question {n}?", f"reply {n}") for n in range(1, 9)]
+    model = FakeModel([StandaloneQuestion(question=QUESTION), GOOD])
+
+    answer_question(test_db_url, FakeEmbedder(), model, FOLLOW_UP, TODAY, history=history)
+
+    assert "old question 1?" not in model.prompts[0] and "old question 2?" not in model.prompts[0]
+    assert all(f"old question {n}?" in model.prompts[0] for n in range(3, 9))
+
+
+def test_ans_15_rewrite_failure_is_failed(db: psycopg.Connection[DictRow], test_db_url: str) -> None:
+    add_article(db, "kb-006", "Status columns", BODY)
+    model = FakeModel([GOOD], fail_on_call=1)
+
+    reply = answer_question(test_db_url, FakeEmbedder(), model, FOLLOW_UP, TODAY, history=HISTORY)
+
+    assert reply.kind == "failed" and reply.text == FAILED
+    assert len(model.prompts) == 1  # no answer call
+    assert list_gaps(db) == []
+
+
+def test_ans_16_earlier_answers_never_reach_the_answer_call(db: psycopg.Connection[DictRow], test_db_url: str) -> None:
+    add_article(db, "kb-006", "Status columns", BODY)
+    model = FakeModel([StandaloneQuestion(question=QUESTION), GOOD])
+
+    answer_question(test_db_url, FakeEmbedder(), model, FOLLOW_UP, TODAY, history=HISTORY)
+
+    assert "EARLIER-ANSWER" in model.prompts[0]
+    assert "EARLIER-ANSWER" not in model.prompts[1] and "What is a Status column?" not in model.prompts[1]
