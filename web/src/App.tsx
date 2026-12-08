@@ -6,6 +6,7 @@ import AskPage from "./pages/AskPage";
 import ChangePage from "./pages/ChangePage";
 import EditorPage from "./pages/EditorPage";
 import GapsPage from "./pages/GapsPage";
+import HistoryPage from "./pages/HistoryPage";
 import LibraryPage from "./pages/LibraryPage";
 import NewChangePage from "./pages/NewChangePage";
 import QueuePage from "./pages/QueuePage";
@@ -19,6 +20,7 @@ export default function App() {
         <strong>Knowledge Brain</strong>
         <nav>
           <NavLink to="/" end>Review queue</NavLink>
+          <NavLink to="/history">History</NavLink>
           <NavLink to="/library">Library</NavLink>
           <NavLink to="/new-change">New change</NavLink>
           <NavLink to="/gaps">Gaps</NavLink>
@@ -33,6 +35,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<QueuePage />} />
           <Route path="/changes/:id" element={<ChangePage />} />
+          <Route path="/history" element={<HistoryPage />} />
           <Route path="/library" element={<LibraryPage />} />
           <Route path="/articles/:id" element={<ArticlePage />} />
           <Route path="/articles/:id/edit" element={<EditorPage />} />

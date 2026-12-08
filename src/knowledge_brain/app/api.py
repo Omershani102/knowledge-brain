@@ -31,7 +31,6 @@ from knowledge_brain.maintenance.process_change import (
 )
 from knowledge_brain.maintenance.receive_changes import ManualChangeForm, ProductChange, save_manual_change
 from knowledge_brain.maintenance.review import (
-    BAD_RESTORE,
     NOT_FOUND,
     Content,
     Result,
@@ -93,7 +92,6 @@ class ReasonBody(WhoBody):
 
 class EditBody(ArticleContent):
     who: Name
-    restored_from: int | None = None  # set when the editor was filled from an earlier version (M-18)
 
 
 class TurnIn(BaseModel):
@@ -152,6 +150,11 @@ def build_api(
             log.error("Background retry of %s failed (%s).", change_id, type(exc).__name__)
 
     # --- Queue and changes ---------------------------------------------------
+
+    @api.get("/history")
+    def get_history() -> list[screens.HistoryRow]:
+        with connect(database_url) as conn:
+            return screens.history(conn)
 
     @api.get("/queue")
     def get_queue() -> screens.Queue:
@@ -232,7 +235,7 @@ def build_api(
 
     @api.put("/articles/{article_id}")
     def edit(article_id: str, body: EditBody) -> JSONResponse:
-        return _result(edit_article(database_url, get_embedder(), article_id, body.who, body.to_content(), body.restored_from))
+        return _result(edit_article(database_url, get_embedder(), article_id, body.who, body.to_content()))
 
     @api.get("/articles/{article_id}/versions")
     def versions(article_id: str) -> list[screens.VersionRow]:
@@ -273,9 +276,7 @@ def build_api(
 
 
 def _result(result: Result) -> JSONResponse:
-    # Two refusals are about the request, not the state: an unknown article, and a restore of a version
-    # that can't be restored (the live one, or one that doesn't exist).
-    status = {NOT_FOUND: 404, BAD_RESTORE: 422}.get(result.message, STATUS_BY_OUTCOME[result.outcome])
+    status = 404 if result.message == NOT_FOUND else STATUS_BY_OUTCOME[result.outcome]
     return _json(status, result)
 
 

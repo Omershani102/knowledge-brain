@@ -35,7 +35,6 @@ NOT_FOUND = "Not found."
 LOCKED = "This article has a pending proposal. Accept or reject it first."
 ARCHIVED = "This article is archived."
 INVALID_CONTENT = "Title and body can't be empty, and the category must be one of the five."
-BAD_RESTORE = "Only an earlier version of this article can be restored."
 
 
 @dataclass(frozen=True)
@@ -206,12 +205,8 @@ def edit_article(
     article_id: str,
     who: str,
     content: Content,
-    restored_from: int | None = None,
 ) -> Result:
-    """Save a manual edit of all four fields as a new live version (U-10). Refused while the article has a pending proposal.
-
-    `restored_from` marks the edit as a restore of that earlier version (M-18). The content still comes
-    from the editor: the person saw the old version there and may have changed it before saving."""
+    """Save a manual edit of all four fields as a new live version (U-10). Refused while the article has a pending proposal."""
     if not content.is_valid():
         return Result("refused", INVALID_CONTENT, article_id=article_id)
     with connect(database_url) as conn:
@@ -220,8 +215,6 @@ def edit_article(
             return Result("refused", NOT_FOUND)
         if refusal := _refusal(conn, article_id):
             return refusal  # checked before the embedding too, so a refused edit costs nothing
-        if restored_from is not None and not _is_earlier_version(conn, article_id, restored_from):
-            return Result("refused", BAD_RESTORE, article_id=article_id)
     try:
         vector = embedder.embed([text_to_embed(content.title, content.body)], "document", step="manual_edit")[0]
     except Exception as exc:
@@ -234,10 +227,8 @@ def edit_article(
         # Again under the lock: a proposal may have been saved while the embedding ran.
         if refusal := _refusal(conn, article_id):
             return refusal
-        if restored_from is not None and not _is_earlier_version(conn, article_id, restored_from):
-            return Result("refused", BAD_RESTORE, article_id=article_id)
         version = article["live_version"] + 1
-        _insert_version(conn, article_id, version, content, vector, who, "manual", None, restored_from)
+        _insert_version(conn, article_id, version, content, vector, who, "manual", None)
         conn.execute("UPDATE articles SET live_version = %s WHERE id = %s", (version, article_id))
     return Result("saved", article_id=article_id, version=version)
 
@@ -267,18 +258,6 @@ def _refusal(conn: psycopg.Connection[DictRow], article_id: str) -> Result | Non
     return None
 
 
-def _is_earlier_version(conn: psycopg.Connection[DictRow], article_id: str, version: int) -> bool:
-    """A version of this article that exists and isn't the live one: the only thing a restore can bring back."""
-    row = conn.execute(
-        """
-        SELECT 1 FROM article_versions v JOIN articles a ON a.id = v.article_id
-        WHERE v.article_id = %s AND v.version = %s AND v.version <> a.live_version
-        """,
-        (article_id, version),
-    ).fetchone()
-    return row is not None
-
-
 # ---------------------------------------------------------------------------
 # Shared writes
 
@@ -303,16 +282,15 @@ def _insert_version(
     who: str,
     source: str,
     proposal_id: int | None,
-    restored_from: int | None = None,
 ) -> None:
     """A new row; versions are only ever inserted (M-17). search_text is computed by Postgres from the row."""
     conn.execute(
         """
         INSERT INTO article_versions
-            (article_id, version, title, category, tags, body, embedding, created_by, source, proposal_id, restored_from)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            (article_id, version, title, category, tags, body, embedding, created_by, source, proposal_id)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         """,
-        (article_id, version, content.title, content.category, content.tags, content.body, vector, who, source, proposal_id, restored_from),
+        (article_id, version, content.title, content.category, content.tags, content.body, vector, who, source, proposal_id),
     )
 
 

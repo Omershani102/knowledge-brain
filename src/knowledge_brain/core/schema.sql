@@ -77,10 +77,6 @@ CREATE TABLE IF NOT EXISTS article_versions (
 
 CREATE INDEX IF NOT EXISTS article_versions_search_text_idx ON article_versions USING gin (search_text);
 
--- A restore (M-18) is a manual edit that brings back an older version: this says which one.
--- Added apart from CREATE TABLE so a database made before it gets the column too (D-16, UT-11).
-ALTER TABLE article_versions ADD COLUMN IF NOT EXISTS restored_from integer;
-
 CREATE TABLE IF NOT EXISTS gaps (
     id       integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     question text NOT NULL,

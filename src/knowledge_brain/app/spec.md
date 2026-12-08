@@ -1,6 +1,6 @@
 # Reviewer UI spec: the screens of Knowledge Brain
 
-**Status:** 2026-12-08. Product spec: approved by the user, 2026-12-08 (U-1 to U-18, D-32); U-19 to U-21 (version history and restore, M-18, D-37) approved 2026-12-08; their technical spec UT-11 and tests UI-28 to UI-32 approved 2026-12-08; built 2026-12-08 (UI-28 to UI-32 pass; the version page and restore checked in the browser). Technical spec: approved by the user, 2026-12-08 (UT-1 to UT-10, D-33, D-34). Tests: UI-1 to UI-27 and Loop-1 approved by the user, 2026-12-08. Code: endpoints built 2026-12-08 (UI-1 to UI-27 pass); screens built 2026-12-08 in `web/`; Loop-1 passes 2026-12-08 (`tests/app/test_loop.py`). Stage 6 done.
+**Status:** 2026-12-08. Product spec: approved by the user, 2026-12-08 (U-1 to U-18, D-32); U-19 and U-20 (version history, M-18, D-37) approved 2026-12-08, with UT-11 and tests UI-28 and UI-29, built 2026-12-08. U-21 (restore) was built, then withdrawn by the user on 2026-12-08 and moved to Later (UL-10). U-22 (the History screen) approved 2026-12-08, with UT-12 and tests UI-33 and UI-34. Technical spec: approved by the user, 2026-12-08 (UT-1 to UT-10, D-33, D-34). Tests: UI-1 to UI-27 and Loop-1 approved by the user, 2026-12-08. Code: endpoints built 2026-12-08 (UI-1 to UI-27 pass); screens built 2026-12-08 in `web/`; Loop-1 passes 2026-12-08 (`tests/app/test_loop.py`). Stage 6 done.
 
 The order for this part: product spec → technical spec → tests → code, each approved before the next. The users, overview and entities are in `docs/product-spec.md`. The operations these screens call are defined in `src/knowledge_brain/maintenance/spec.md` (review, manual edit, blocking, gaps) and `src/knowledge_brain/support_agent/spec.md` (the conversation); this spec says what the person sees and does, not how the operations work.
 
@@ -19,7 +19,7 @@ Every screen of the app, for both users:
 
 ### The app
 
-- **U-1:** One app with a fixed top menu: Review queue, Library, New change, Gaps, Ask. The review queue is the home screen. There is no separate entry for support agents (D-32).
+- **U-1:** One app with a fixed top menu: Review queue, History, Library, New change, Gaps, Ask (History added 2026-12-08, U-22). The review queue is the home screen. There is no separate entry for support agents (D-32).
 - **U-2:** A "your name" field at the top. Typed once and remembered by the browser, it is sent with every action and stored as who did it (accept, reject, edit, archive, Not relevant). It is not a login: anyone can type any name (D-32).
 - **U-17:** A failed operation shows a clear, fixed message where it happened (e.g. "Accept failed. Retry."), with no internal details. The screen keeps working.
 
@@ -49,6 +49,12 @@ Every screen of the app, for both users:
   - When nothing it waits for is still pending: "CHG-003 is no longer blocked", with Retry and Not relevant (optional reason, M-29).
   - A failed change has Retry and Not relevant.
   - After Retry, the change shows as processing on the home screen.
+- **U-22:** The History screen lists every change that has left the review queue (U-3): processed with none of its proposals pending, or marked Not relevant. Newest first, by when it left the queue. Each row shows the change's ID and title, where it came from (feed or manual), when it finished, and its outcome in words:
+  - "3 accepted (1 edited), 1 rejected" (with "1 outdated" when a proposal was outdated, M-14);
+  - "no articles affected", when it made no proposals;
+  - "not relevant", with who marked it and the reason (M-29).
+
+  Each row opens the change's page (U-5), which already shows every proposal and its decision. Like every screen but the home screen, it doesn't update itself (U-4). (Was UL-9; approved by the user 2026-12-08.)
 - **U-9:** Every link to a proposal (from the editor, a blocked change, an article page) opens its change page at that proposal.
 
 ### Articles
@@ -64,9 +70,8 @@ Every screen of the app, for both users:
 
 ### Versions
 
-- **U-19:** An article page lists its versions, newest first: the number, when, by whom, and how it was made (initial load, accepted proposal with a link to its change, manual edit, restore). The live one is marked.
+- **U-19:** An article page lists its versions, newest first: the number, when, by whom, and how it was made (initial load, accepted proposal with a link to its change, manual edit). The live one is marked.
 - **U-20:** Opening a version shows its full content and a diff against the version before it, in the same before/after view as the review queue.
-- **U-21:** Each older version has "Restore this version". It opens the editor (U-10) filled in with that version; Save makes it the new live version (M-18), Cancel changes nothing. While the article is locked (U-11), the button isn't shown, as Edit isn't. A version made by a restore is listed as "restore of version N", not as a plain manual edit.
 
 ### New change
 
@@ -112,7 +117,8 @@ The flow this stage must show (the "done when" of stage 6):
 - **UL-6:** Handling a gap: answer it, so the answer becomes a change and a proposal goes through review; then mark the gap handled (with L-4).
 - **UL-7:** Search the library by meaning, as the support agent does (useful at 1,000 articles).
 - **UL-8:** Accept or reject several proposals at once, and skip to the next one (as in Intercom's suggestions).
-- **UL-9:** A list of finished changes and their outcomes.
+- **UL-9:** Moved into scope as U-22 (2026-12-08). Still later: filtering the history by date or outcome.
+- **UL-10:** Restore an earlier version: "Restore this version" on a version's page opens the editor filled with it, and Save makes a new live version marked as a restore (it was built as U-21 on 2026-12-08, then withdrawn by the user to keep the scope small; D-37).
 
 ## Changes this needs elsewhere
 
@@ -216,18 +222,23 @@ Gaps and ask:
 
 - The proposal card has an empty place for "rules applied"; there is no `rules` field in the API yet and no menu item. Stage 7 adds the field, the notice after a reject or edit, and the rules list.
 
-## UT-11: Version history and restore (U-19 to U-21, M-18, D-37)
+## UT-11: Version history (U-19, U-20, M-18, D-37)
 
-- **Marking a restore:** a new nullable column `article_versions.restored_from integer`: the version it was restored from. `source` stays `manual`, since a restore is a manual edit; a version is a restore when `restored_from` is set. Added by `ALTER TABLE article_versions ADD COLUMN IF NOT EXISTS restored_from integer;` in `schema.sql`, safe to run on every start (D-16), so an existing database gets it with no migration tool. Chosen over a fourth `source` value, which needs the CHECK constraint dropped and added again on an existing database, and doesn't say which version was restored.
 - **Endpoints:**
-  - `GET /api/articles/{id}/versions`: every version, newest first: `{version, created_at, created_by, source, proposal_id, change_id, restored_from, live}`. An unknown article: 404.
+  - `GET /api/articles/{id}/versions`: every version, newest first: `{version, created_at, created_by, source, proposal_id, change_id, live}`. An unknown article: 404.
   - `GET /api/articles/{id}/versions/{n}`: the version's content `{title, category, tags, body}` and the same details, with `diff` against version n−1 (`diff_lines`, UT-5; empty for version 1) and `changed_fields`: which of title, category and tags differ from version n−1 (the diff shows the body only, and a manual edit can change the other fields). An unknown article or version: 404.
-  - **Restore:** no new endpoint. `PUT /api/articles/{id}` takes an optional `restored_from`, passed to `edit_article`. It must be an existing version of that article other than the live one, or the answer is 422 and nothing is written. The lock applies as to any edit: 409 while a proposal is pending (M-24).
-- **Where the code goes:** the two reads in `maintenance/screens.py`, next to `article_page`; the write stays in `edit_article` (`maintenance/review.py`), with a `restored_from` parameter stored on the new version.
+- **Where the code goes:** the two reads in `maintenance/screens.py`, next to `article_page`. Nothing is written: versions were already kept (M-17).
 - **Screens:**
-  - The article page gets a Versions section: one row per version (number, when, who, how: initial load, accepted proposal with a link to its change, manual edit, or "restore of version N"), the live one marked; each row links to the version's page.
-  - A new page `/articles/:id/versions/:n`: the content, the changed fields and the diff, and "Restore this version" on an older version when the article isn't locked.
-  - The editor at `/articles/:id/edit?from=N` is filled in from version N instead of the live one, and sends `restored_from: N` on Save.
+  - The article page gets a Versions section: one row per version (number, when, who, how: initial load, accepted proposal with a link to its change, or manual edit), the live one marked; each row links to the version's page.
+  - A new page `/articles/:id/versions/:n`: the content, the changed fields and the diff.
+
+## UT-12: The History screen (U-22)
+
+- **Endpoint:** `GET /api/history`: newest first, by `finished_at` then ID. Each row: `{id, title, source, status, finished_at, accepted, edited, rejected, outdated, closed_by, closed_reason}`. `status` is `processed` or `not_relevant`; `edited` counts the accepted proposals the reviewer edited first. The front turns the counts into words ("3 accepted (1 edited), 1 rejected"); which changes are listed is decided in Python.
+- **One rule for "left the queue":** `history(conn)` in `maintenance/screens.py` uses the queue's own `_group`: a change is in the history exactly when `_group` returns `None`. One definition, so a change is never in both screens or in neither.
+- **When it finished:** `closed_at` for a Not relevant change; otherwise the later of `processed_at` and its proposals' last `decided_at` (an outdated proposal has no `decided_at`, and a change with no proposals has only `processed_at`).
+- **Edited:** an accepted proposal with `final_article` set, which is stored only when the reviewer edited before accepting.
+- **Screen:** `web/src/pages/HistoryPage.tsx` at `/history`, and History in the menu after Review queue. Each row links to `/changes/:id`.
 
 # Tests
 
@@ -287,13 +298,15 @@ No unit tests for the TypeScript: the front holds no rules of its own.
 - **UI-26 (UT-2):** with a built front present, `GET /articles/kb-024` returns `index.html`; `GET /api/nothing` is a 404 in JSON; `/health` and `/release-notes` still answer as before. `index.html` (also when served for a screen address) has `Cache-Control: no-cache`; a file under `assets/` has `immutable`.
 - **UI-27 (UT-1):** `src/knowledge_brain/app/` holds no SQL (added to `tests/test_boundaries.py`).
 
-### Versions and restore
+### Versions
 
 - **UI-28 (U-19, M-18):** after an accepted proposal and a manual edit of kb-001, its versions come 3, 2, 1, with 3 live; 3 is `manual` by its editor; 2 is `proposal` with its proposal and change; 1 is `seed`. An unknown article: 404.
 - **UI-29 (U-20):** version 2 has its content, the body diff against version 1 and no changed fields; version 3 (a title edit) has `changed_fields` `["title"]`; version 1 has an empty diff; an unknown version or article: 404.
-- **UI-30 (U-21, M-18):** a restore of version 1: 200, version 4 is live with version 1's content, `restored_from` 1 and `source` `manual`; versions 1 to 3 are unchanged; the live article the agent reads has the restored text.
-- **UI-31 (M-18):** a restore from the live version or from an unknown version: 422, and nothing is written.
-- **UI-32 (M-24, U-21):** a restore of an article with a pending proposal: 409 with that proposal, and nothing is written.
+
+### History
+
+- **UI-33 (U-22):** with a processed change with two accepted proposals (one edited) and one rejected, a processed change with no proposals, a Not relevant change with a reason, a processed change with a pending proposal, a blocked one and a failed one: the history lists only the first three, newest first by when they finished, with their counts, and the Not relevant one with who and why.
+- **UI-34 (U-22, U-3):** a change whose last pending proposal is rejected leaves the queue and appears in the history with one rejected.
 
 ## The loop test (Playwright, fake model, `e2e`)
 

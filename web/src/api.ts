@@ -71,7 +71,7 @@ export type ArticlePage = Content & {
   pending_proposal: { id: number; change_id: string } | null;
 };
 
-// One version of an article (U-19): how it was made. A restore is a manual edit with restored_from set (M-18).
+// One version of an article (U-19): how it was made.
 export type VersionRow = {
   version: number;
   created_at: string;
@@ -79,12 +79,26 @@ export type VersionRow = {
   source: "seed" | "proposal" | "manual";
   proposal_id: number | null;
   change_id: string | null;
-  restored_from: number | null;
   live: boolean;
 };
 
 // A version with its content and what changed from the one before (U-20).
 export type VersionPage = VersionRow & Content & { diff: DiffLine[]; changed_fields: string[] };
+
+// A change that has left the review queue (U-22), with how its proposals were decided.
+export type HistoryRow = {
+  id: string;
+  title: string;
+  source: "channel" | "manual";
+  status: "processed" | "not_relevant";
+  finished_at: string | null;
+  accepted: number;
+  edited: number;
+  rejected: number;
+  outdated: number;
+  closed_by: string | null;
+  closed_reason: string | null;
+};
 
 export type Gap = { question: string; reason: "not_covered" | "not_verified"; asked_at: string };
 
@@ -165,6 +179,7 @@ async function act(method: "POST" | "PUT", path: string, body?: unknown): Promis
 
 export const api = {
   queue: () => read<Queue>("/api/queue"),
+  history: () => read<HistoryRow[]>("/api/history"),
   change: (id: string) => read<ChangePage>(`/api/changes/${encodeURIComponent(id)}`),
   submitChange: (form: ChangeForm) => act("POST", "/api/changes", form),
   retry: (id: string) => act("POST", `/api/changes/${encodeURIComponent(id)}/retry`),
@@ -180,8 +195,8 @@ export const api = {
   articles: (q: string, by: SearchBy, category: string) =>
     read<ArticleRow[]>(`/api/articles?${new URLSearchParams({ q, by, category })}`),
   article: (id: string) => read<ArticlePage>(`/api/articles/${encodeURIComponent(id)}`),
-  editArticle: (id: string, who: string, content: Content, restoredFrom: number | null = null) =>
-    act("PUT", `/api/articles/${encodeURIComponent(id)}`, { who, ...content, restored_from: restoredFrom }),
+  editArticle: (id: string, who: string, content: Content) =>
+    act("PUT", `/api/articles/${encodeURIComponent(id)}`, { who, ...content }),
   versions: (id: string) => read<VersionRow[]>(`/api/articles/${encodeURIComponent(id)}/versions`),
   version: (id: string, n: number) => read<VersionPage>(`/api/articles/${encodeURIComponent(id)}/versions/${n}`),
   archiveArticle: (id: string, who: string) => act("POST", `/api/articles/${encodeURIComponent(id)}/archive`, { who }),

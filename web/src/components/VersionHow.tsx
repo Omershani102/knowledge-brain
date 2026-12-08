@@ -12,6 +12,5 @@ export default function VersionHow({ v }: { v: VersionRow }) {
       </>
     );
   }
-  if (v.restored_from !== null) return <>restore of version {v.restored_from} by {v.created_by} on {when}</>;
   return <>edited by hand by {v.created_by} on {when}</>;
 }

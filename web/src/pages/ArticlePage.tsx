@@ -30,7 +30,7 @@ export default function ArticlePage() {
       <article className="card markdown">
         <Markdown>{data.body}</Markdown>
       </article>
-      {/* Keyed by the live version, so the list loads again after an edit or a restore. */}
+      {/* Keyed by the live version, so the list loads again after an edit. */}
       <Versions key={data.version} id={data.id} />
     </>
   );

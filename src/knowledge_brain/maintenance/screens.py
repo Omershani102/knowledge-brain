@@ -11,7 +11,7 @@ Each function returns dataclasses; the app turns them into JSON. The data is rea
 import difflib
 import re
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 import psycopg
@@ -157,6 +157,55 @@ def _group(status: str, pending_count: int) -> QueueGroup | None:
     if status == "processed" and pending_count > 0:
         return "review"
     return None
+
+
+# ---------------------------------------------------------------------------
+# The history: changes that have left the queue (U-22)
+
+
+@dataclass(frozen=True)
+class HistoryRow:
+    id: str
+    title: str
+    source: str  # channel, manual
+    status: str  # processed, not_relevant
+    finished_at: datetime | None
+    accepted: int
+    edited: int  # of the accepted, how many the reviewer edited first
+    rejected: int
+    outdated: int
+    closed_by: str | None
+    closed_reason: str | None
+
+
+def history(conn: psycopg.Connection[DictRow]) -> list[HistoryRow]:
+    """Every change that has left the queue, newest first by when it finished."""
+    rows = conn.execute(
+        """
+        SELECT c.id, c.title, c.source, c.status, c.closed_by, c.closed_reason,
+               count(p.id) FILTER (WHERE p.status = 'pending') AS pending_count,
+               count(p.id) FILTER (WHERE p.status = 'accepted') AS accepted,
+               count(p.id) FILTER (WHERE p.status = 'accepted' AND p.final_article IS NOT NULL) AS edited,
+               count(p.id) FILTER (WHERE p.status = 'rejected') AS rejected,
+               count(p.id) FILTER (WHERE p.status = 'outdated') AS outdated,
+               -- greatest() skips NULLs: a change with no proposals has only processed_at,
+               -- and an outdated proposal has no decided_at.
+               CASE WHEN c.status = 'not_relevant' THEN c.closed_at
+                    ELSE greatest(c.processed_at, max(p.decided_at)) END AS finished_at
+        FROM changes c LEFT JOIN proposals p ON p.change_id = c.id
+        GROUP BY c.id
+        """
+    ).fetchall()
+    finished = [
+        HistoryRow(
+            r["id"], r["title"], r["source"], r["status"], r["finished_at"], r["accepted"], r["edited"],
+            r["rejected"], r["outdated"], r["closed_by"], r["closed_reason"],
+        )
+        for r in rows
+        # The queue's own rule, so a change is in exactly one of the two screens.
+        if _group(r["status"], r["pending_count"]) is None
+    ]
+    return sorted(finished, key=lambda h: (h.finished_at or datetime.min.replace(tzinfo=UTC), h.id), reverse=True)
 
 
 # ---------------------------------------------------------------------------
@@ -368,7 +417,6 @@ class VersionRow:
     source: str  # seed, proposal, manual
     proposal_id: int | None
     change_id: str | None
-    restored_from: int | None  # set when a manual edit was a restore
     live: bool
 
 
@@ -385,7 +433,7 @@ class VersionPage(VersionRow):
 
 
 _VERSIONS = """
-    SELECT v.version, v.created_at, v.created_by, v.source, v.proposal_id, p.change_id, v.restored_from,
+    SELECT v.version, v.created_at, v.created_by, v.source, v.proposal_id, p.change_id,
            v.version = a.live_version AS live, v.title, v.category, v.tags, v.body
     FROM article_versions v
     JOIN articles a ON a.id = v.article_id
@@ -395,9 +443,7 @@ _VERSIONS = """
 
 
 def _version_row(r: dict[str, Any]) -> VersionRow:
-    return VersionRow(
-        r["version"], r["created_at"], r["created_by"], r["source"], r["proposal_id"], r["change_id"], r["restored_from"], r["live"]
-    )
+    return VersionRow(r["version"], r["created_at"], r["created_by"], r["source"], r["proposal_id"], r["change_id"], r["live"])
 
 
 def article_versions(conn: psycopg.Connection[DictRow], article_id: str) -> list[VersionRow] | None:

@@ -1,24 +1,20 @@
-// One version of an article (U-20): its content and what changed from the version before,
-// and "Restore this version" on an older one (U-21), which opens the editor filled with it.
+// One version of an article (U-20): its content and what changed from the version before.
 import Markdown from "react-markdown";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../api";
 import Diff from "../components/Diff";
 import VersionHow from "../components/VersionHow";
 import { useLoad } from "../load";
-import { useName } from "../name";
 
 export default function VersionPage() {
   const { id = "", n = "" } = useParams();
   const number = Number(n);
-  const { name } = useName();
-  // The article too: whether it is archived or locked decides if Restore is offered (U-21).
+  // The article too, for its live title in the back link.
   const { data, error } = useLoad(() => Promise.all([api.version(id, number), api.article(id)]), [id, number]);
 
   if (error) return <p className="error">{error}</p>;
   if (!data) return <p className="muted">Loading…</p>;
   const [version, article] = data;
-  const canRestore = !version.live && !article.archived && !article.pending_proposal;
 
   return (
     <>
@@ -30,15 +26,6 @@ export default function VersionPage() {
       <p className="muted">
         <VersionHow v={version} />
       </p>
-      {canRestore && (
-        <div className="actions">
-          {name ? (
-            <Link className="button" to={`/articles/${id}/edit?from=${version.version}`}>Restore this version</Link>
-          ) : (
-            <span className="muted">Type your name at the top to restore.</span>
-          )}
-        </div>
-      )}
       {version.version > 1 && (
         <>
           <h2>What changed from version {version.version - 1}</h2>
