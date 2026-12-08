@@ -1,6 +1,6 @@
 # Maintenance spec: keeping the articles up to date
 
-**Status:** product spec approved (2026-12-06). Technical spec approved (2026-12-06), see "Technical spec" at the end. Tests: code tests approved (2026-12-06); the answer key is approved for CHG-001 and CHG-002, open for CHG-003 and CHG-004. Questions 3 and 6 closed on 2026-12-07 (M-26, D-23); its tests Block-1 to Block-6 were approved and pass. M-28 and M-29 added 2026-12-07 (D-27), tests Block-7, Block-8, NotRel-1, NotRel-2. Still open: question 4 (when learning is built).
+**Status:** product spec approved (2026-12-06). Technical spec approved (2026-12-06), see "Technical spec" at the end. Tests: code tests approved (2026-12-06); the answer key is approved for CHG-001 and CHG-002, open for CHG-003 and CHG-004. Questions 3 and 6 closed on 2026-12-07 (M-26, D-23); its tests Block-1 to Block-6 were approved and pass. M-28 and M-29 added 2026-12-07 (D-27), tests Block-7, Block-8, NotRel-1, NotRel-2. Question 4 closed on 2026-12-08 (D-30): learning requirements M-30 to M-35 written; learning now has its own spec, `learning/spec.md`.
 
 The order for this part: product spec → technical spec → tests → code. Each step is approved by the user before the next one starts. The users, overview and entities are in `docs/product-spec.md`; read it first.
 
@@ -14,7 +14,7 @@ The write side of the system: everything that changes the articles.
 - Finding the affected articles and drafting proposals.
 - Reviewing proposals, and manual edits.
 - Versions and conflicts.
-- Learning from review feedback.
+- Learning from review feedback: specified in `learning/spec.md`.
 - The contract with the read side: what the support agent is allowed to see.
 
 This spec defines the operations and their behaviour. The screens that call them (library, editor, review queue) are specified in the reviewer-UI spec. The support agent is in its own spec.
@@ -69,10 +69,7 @@ Each requirement has an ID, so every test can name the requirement it proves.
 
 ### Learning from feedback
 
-Built after the whole loop works (change → proposal → review → live → answer). Required by the brief, so not in Later.
-
-- **M-19:** Past accepts, rejects (with their reasons) and edits are used to improve future proposals.
-- **M-20:** The improvement can be shown: reject a kind of proposal, then a similar change produces a better proposal.
+Moved to `learning/spec.md` (M-19, M-20, M-30 to M-35 keep their IDs). Required by the brief, so not in Later.
 
 ### The contract with the read side
 
@@ -105,6 +102,8 @@ Built after the whole loop works (change → proposal → review → live → an
 
 **Archive:** by an accepted proposal, or by hand when the article has no pending proposal → the article is hidden from the support agent.
 
+**Learning:** see `learning/spec.md`.
+
 ## Rules
 
 - **Only a human puts content live.** The model only proposes. Nothing goes live without an accept or a manual edit.
@@ -133,6 +132,7 @@ Ideas discussed and deferred, with the reason. They feed "areas to improve" in t
 - **L-4:** A "write an article about this" button next to each gap, creating a new-article proposal through the manual-change flow. Deferred: not in the brief.
 - **L-5:** Scan for already-outdated articles at load time (the brief says some may be). Deferred: the brief asks only to react to changes, and the feed's changes surface most of them.
 - **L-6:** A change can propose to restore an archived article (e.g. a removed feature comes back), as a fourth proposal type. Deferred: not in the brief, and none of the 4 changes needs it.
+- **L-8, L-9:** moved to `learning/spec.md`.
 
 ## Open questions
 
@@ -150,9 +150,9 @@ The original questions keep their numbers so earlier notes still match.
 - **1. Finding affected articles:** search narrows to K candidates, then a model decides per candidate. The exact search method (semantic, keyword, or both) is chosen by the retrieval check. See "Technical spec" (T-2, T-3).
 - **8. Storage:** Postgres with pgvector, in Docker. See T-1.
 
-### Open until learning is built
+### Closed (2026-12-08, recorded in `docs/design.md` as D-30)
 
-- **4. Learning approach:** a rules file written from rejections, past similar decisions given as examples, or both. Who approves a learned rule?
+- **4. Learning approach:** rules the model writes from rejects with a reason and from edits, saved and active at once, with a notice to edit or delete. Only the relevant rules are given to the model, and a new rule is checked against similar ones (M-30 to M-35). Examples from past decisions are the scale path (L-8). Specified in `learning/spec.md`.
 
 ### Closed (2026-12-07, recorded in `docs/design.md` as D-23)
 

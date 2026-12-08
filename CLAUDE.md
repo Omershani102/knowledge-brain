@@ -42,10 +42,12 @@ Then measure, and log the decision.
 
 - **Code layout** (`src/knowledge_brain/`, D-28): `core/` (shared infrastructure and the live-articles contract), `maintenance/` (write side), `support_agent/` (read side), `app/` (web app and screens). `tests/test_boundaries.py` enforces who may import whom.
 
+- **Specs live in top-level topic folders,** apart from the code (moving them next to the code is logged as an improvement in `docs/design.md`). Progress per stage: `docs/work-plan.md`.
 - `docs/product-spec.md`: users, overview and entities, shared by all topics.
-- `maintenance/`: the write side. `spec.md` holds a product-spec draft; its technical design and its `CLAUDE.md` are not written yet.
-- `support_agent/`: the read side. `spec.md` holds the approved product and technical spec; tests and code not written yet.
-- **Reviewer UI** (library, editor, review queue): not started.
+- `maintenance/`: the write side. `spec.md` is approved (product, technical, tests) and built, stages 1 to 4. No folder `CLAUDE.md` yet.
+- `support_agent/`: the read side. `spec.md` is approved and built, stage 5.
+- `learning/`: rules learned from the reviewer's feedback (part D). Product spec approved; technical spec, tests and code not started (stage 6).
+- **Reviewer UI** (library, editor, review queue, rules list, gaps, ask screen): not started (stage 7). It gets its own top-level folder when its spec begins.
 
 ## Core rules (never broken)
 
