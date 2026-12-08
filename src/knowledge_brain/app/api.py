@@ -31,6 +31,7 @@ from knowledge_brain.maintenance.process_change import (
 )
 from knowledge_brain.maintenance.receive_changes import ManualChangeForm, ProductChange, save_manual_change
 from knowledge_brain.maintenance.review import (
+    BAD_RESTORE,
     NOT_FOUND,
     Content,
     Result,
@@ -92,6 +93,7 @@ class ReasonBody(WhoBody):
 
 class EditBody(ArticleContent):
     who: Name
+    restored_from: int | None = None  # set when the editor was filled from an earlier version (M-18)
 
 
 class TurnIn(BaseModel):
@@ -230,7 +232,23 @@ def build_api(
 
     @api.put("/articles/{article_id}")
     def edit(article_id: str, body: EditBody) -> JSONResponse:
-        return _result(edit_article(database_url, get_embedder(), article_id, body.who, body.to_content()))
+        return _result(edit_article(database_url, get_embedder(), article_id, body.who, body.to_content(), body.restored_from))
+
+    @api.get("/articles/{article_id}/versions")
+    def versions(article_id: str) -> list[screens.VersionRow]:
+        with connect(database_url) as conn:
+            rows = screens.article_versions(conn, article_id)
+        if rows is None:
+            raise HTTPException(404, NOT_FOUND)
+        return rows
+
+    @api.get("/articles/{article_id}/versions/{version}")
+    def version(article_id: str, version: int) -> screens.VersionPage:
+        with connect(database_url) as conn:
+            page = screens.version_page(conn, article_id, version)
+        if page is None:
+            raise HTTPException(404, NOT_FOUND)
+        return page
 
     @api.post("/articles/{article_id}/archive")
     def archive(article_id: str, body: WhoBody) -> JSONResponse:
@@ -255,7 +273,9 @@ def build_api(
 
 
 def _result(result: Result) -> JSONResponse:
-    status = 404 if result.message == NOT_FOUND else STATUS_BY_OUTCOME[result.outcome]
+    # Two refusals are about the request, not the state: an unknown article, and a restore of a version
+    # that can't be restored (the live one, or one that doesn't exist).
+    status = {NOT_FOUND: 404, BAD_RESTORE: 422}.get(result.message, STATUS_BY_OUTCOME[result.outcome])
     return _json(status, result)
 
 

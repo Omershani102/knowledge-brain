@@ -1,8 +1,10 @@
 // One article (U-13): its live version, how it last changed, and Edit / Archive, or why they are locked (U-11).
+// Below it, every version of the article (U-19).
 import { useState } from "react";
 import Markdown from "react-markdown";
 import { Link, useParams } from "react-router-dom";
 import { api, type ArticlePage as Article } from "../api";
+import VersionHow from "../components/VersionHow";
 import { useLoad } from "../load";
 import { useName } from "../name";
 
@@ -28,7 +30,26 @@ export default function ArticlePage() {
       <article className="card markdown">
         <Markdown>{data.body}</Markdown>
       </article>
+      {/* Keyed by the live version, so the list loads again after an edit or a restore. */}
+      <Versions key={data.version} id={data.id} />
     </>
+  );
+}
+
+function Versions({ id }: { id: string }) {
+  const { data, error } = useLoad(() => api.versions(id), [id]);
+  if (error) return <p className="error">{error}</p>;
+  if (!data) return null;
+  return (
+    <section>
+      <h2>Versions</h2>
+      {data.map((v) => (
+        <p key={v.version}>
+          <Link to={`/articles/${id}/versions/${v.version}`}>Version {v.version}</Link>
+          {v.live && <strong> (live)</strong>} · <VersionHow v={v} />
+        </p>
+      ))}
+    </section>
   );
 }
 

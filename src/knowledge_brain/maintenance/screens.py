@@ -354,3 +354,70 @@ def article_page(conn: psycopg.Connection[DictRow], article_id: str) -> ArticleP
         LastChange(row["created_at"], row["created_by"], row["source"], row["proposal_id"], row["change_id"]),
         PendingProposal(pending["id"], pending["change_id"]) if pending else None,
     )
+
+
+# ---------------------------------------------------------------------------
+# Version history (U-19, U-20, M-18)
+
+
+@dataclass(frozen=True)
+class VersionRow:
+    version: int
+    created_at: datetime
+    created_by: str
+    source: str  # seed, proposal, manual
+    proposal_id: int | None
+    change_id: str | None
+    restored_from: int | None  # set when a manual edit was a restore
+    live: bool
+
+
+@dataclass(frozen=True)
+class VersionPage(VersionRow):
+    """A version's details (as in the list) with its content and what changed."""
+
+    title: str
+    category: str
+    tags: list[str]
+    body: str
+    diff: list[DiffLine]  # the body against the version before; empty for version 1
+    changed_fields: list[str]  # which of title, category and tags differ from the version before
+
+
+_VERSIONS = """
+    SELECT v.version, v.created_at, v.created_by, v.source, v.proposal_id, p.change_id, v.restored_from,
+           v.version = a.live_version AS live, v.title, v.category, v.tags, v.body
+    FROM article_versions v
+    JOIN articles a ON a.id = v.article_id
+    LEFT JOIN proposals p ON p.id = v.proposal_id
+    WHERE v.article_id = %(article_id)s
+"""
+
+
+def _version_row(r: dict[str, Any]) -> VersionRow:
+    return VersionRow(
+        r["version"], r["created_at"], r["created_by"], r["source"], r["proposal_id"], r["change_id"], r["restored_from"], r["live"]
+    )
+
+
+def article_versions(conn: psycopg.Connection[DictRow], article_id: str) -> list[VersionRow] | None:
+    """Every version of an article, newest first; None for an unknown article (every article has version 1)."""
+    rows = conn.execute(_VERSIONS + " ORDER BY v.version DESC", {"article_id": article_id}).fetchall()
+    return [_version_row(r) for r in rows] or None
+
+
+def version_page(conn: psycopg.Connection[DictRow], article_id: str, version: int) -> VersionPage | None:
+    """One version with what changed from the one before it (U-20)."""
+    rows = conn.execute(
+        _VERSIONS + " AND v.version IN (%(version)s, %(version)s - 1) ORDER BY v.version DESC",
+        {"article_id": article_id, "version": version},
+    ).fetchall()
+    if not rows or rows[0]["version"] != version:
+        return None
+    this, before = rows[0], rows[1] if len(rows) > 1 else None
+    diff = diff_lines(before["body"], this["body"]) if before else []
+    changed = [f for f in ("title", "category", "tags") if before and before[f] != this[f]]
+    return VersionPage(
+        **vars(_version_row(this)), title=this["title"], category=this["category"], tags=this["tags"], body=this["body"],
+        diff=diff, changed_fields=changed,
+    )

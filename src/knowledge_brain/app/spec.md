@@ -1,6 +1,6 @@
 # Reviewer UI spec: the screens of Knowledge Brain
 
-**Status:** 2026-12-08. Product spec: approved by the user, 2026-12-08 (U-1 to U-18, D-32). Technical spec: approved by the user, 2026-12-08 (UT-1 to UT-10, D-33, D-34). Tests: UI-1 to UI-27 and Loop-1 approved by the user, 2026-12-08. Code: endpoints built 2026-12-08 (UI-1 to UI-27 pass); screens built 2026-12-08 in `web/`; Loop-1 passes 2026-12-08 (`tests/app/test_loop.py`). Stage 6 done.
+**Status:** 2026-12-08. Product spec: approved by the user, 2026-12-08 (U-1 to U-18, D-32); U-19 to U-21 (version history and restore, M-18, D-37) approved 2026-12-08; their technical spec UT-11 and tests UI-28 to UI-32 approved 2026-12-08; built 2026-12-08 (UI-28 to UI-32 pass; the version page and restore checked in the browser). Technical spec: approved by the user, 2026-12-08 (UT-1 to UT-10, D-33, D-34). Tests: UI-1 to UI-27 and Loop-1 approved by the user, 2026-12-08. Code: endpoints built 2026-12-08 (UI-1 to UI-27 pass); screens built 2026-12-08 in `web/`; Loop-1 passes 2026-12-08 (`tests/app/test_loop.py`). Stage 6 done.
 
 The order for this part: product spec → technical spec → tests → code, each approved before the next. The users, overview and entities are in `docs/product-spec.md`. The operations these screens call are defined in `src/knowledge_brain/maintenance/spec.md` (review, manual edit, blocking, gaps) and `src/knowledge_brain/support_agent/spec.md` (the conversation); this spec says what the person sees and does, not how the operations work.
 
@@ -61,6 +61,12 @@ Every screen of the app, for both users:
 
   Fields: title, category (one of the five), tags, and the body as Markdown text. Title, category and body are required. Cancel leaves without changing anything.
 - **U-11:** An article with a pending proposal can't be edited or archived (M-24). Its page says so and links to the proposal (U-9), instead of the Edit and Archive buttons.
+
+### Versions
+
+- **U-19:** An article page lists its versions, newest first: the number, when, by whom, and how it was made (initial load, accepted proposal with a link to its change, manual edit, restore). The live one is marked.
+- **U-20:** Opening a version shows its full content and a diff against the version before it, in the same before/after view as the review queue.
+- **U-21:** Each older version has "Restore this version". It opens the editor (U-10) filled in with that version; Save makes it the new live version (M-18), Cancel changes nothing. While the article is locked (U-11), the button isn't shown, as Edit isn't. A version made by a restore is listed as "restore of version N", not as a plain manual edit.
 
 ### New change
 
@@ -210,6 +216,19 @@ Gaps and ask:
 
 - The proposal card has an empty place for "rules applied"; there is no `rules` field in the API yet and no menu item. Stage 7 adds the field, the notice after a reject or edit, and the rules list.
 
+## UT-11: Version history and restore (U-19 to U-21, M-18, D-37)
+
+- **Marking a restore:** a new nullable column `article_versions.restored_from integer`: the version it was restored from. `source` stays `manual`, since a restore is a manual edit; a version is a restore when `restored_from` is set. Added by `ALTER TABLE article_versions ADD COLUMN IF NOT EXISTS restored_from integer;` in `schema.sql`, safe to run on every start (D-16), so an existing database gets it with no migration tool. Chosen over a fourth `source` value, which needs the CHECK constraint dropped and added again on an existing database, and doesn't say which version was restored.
+- **Endpoints:**
+  - `GET /api/articles/{id}/versions`: every version, newest first: `{version, created_at, created_by, source, proposal_id, change_id, restored_from, live}`. An unknown article: 404.
+  - `GET /api/articles/{id}/versions/{n}`: the version's content `{title, category, tags, body}` and the same details, with `diff` against version n−1 (`diff_lines`, UT-5; empty for version 1) and `changed_fields`: which of title, category and tags differ from version n−1 (the diff shows the body only, and a manual edit can change the other fields). An unknown article or version: 404.
+  - **Restore:** no new endpoint. `PUT /api/articles/{id}` takes an optional `restored_from`, passed to `edit_article`. It must be an existing version of that article other than the live one, or the answer is 422 and nothing is written. The lock applies as to any edit: 409 while a proposal is pending (M-24).
+- **Where the code goes:** the two reads in `maintenance/screens.py`, next to `article_page`; the write stays in `edit_article` (`maintenance/review.py`), with a `restored_from` parameter stored on the new version.
+- **Screens:**
+  - The article page gets a Versions section: one row per version (number, when, who, how: initial load, accepted proposal with a link to its change, manual edit, or "restore of version N"), the live one marked; each row links to the version's page.
+  - A new page `/articles/:id/versions/:n`: the content, the changed fields and the diff, and "Restore this version" on an older version when the article isn't locked.
+  - The editor at `/articles/:id/edit?from=N` is filled in from version N instead of the live one, and sends `restored_from: N` on Save.
+
 # Tests
 
 Written before the code. Each test names the requirement it proves. Two kinds:
@@ -267,6 +286,14 @@ No unit tests for the TypeScript: the front holds no rules of its own.
 - **UI-25 (U-2, UT-9):** an action with no `who`, a `who` over 80 characters, or a body over the limits: 422.
 - **UI-26 (UT-2):** with a built front present, `GET /articles/kb-024` returns `index.html`; `GET /api/nothing` is a 404 in JSON; `/health` and `/release-notes` still answer as before. `index.html` (also when served for a screen address) has `Cache-Control: no-cache`; a file under `assets/` has `immutable`.
 - **UI-27 (UT-1):** `src/knowledge_brain/app/` holds no SQL (added to `tests/test_boundaries.py`).
+
+### Versions and restore
+
+- **UI-28 (U-19, M-18):** after an accepted proposal and a manual edit of kb-001, its versions come 3, 2, 1, with 3 live; 3 is `manual` by its editor; 2 is `proposal` with its proposal and change; 1 is `seed`. An unknown article: 404.
+- **UI-29 (U-20):** version 2 has its content, the body diff against version 1 and no changed fields; version 3 (a title edit) has `changed_fields` `["title"]`; version 1 has an empty diff; an unknown version or article: 404.
+- **UI-30 (U-21, M-18):** a restore of version 1: 200, version 4 is live with version 1's content, `restored_from` 1 and `source` `manual`; versions 1 to 3 are unchanged; the live article the agent reads has the restored text.
+- **UI-31 (M-18):** a restore from the live version or from an unknown version: 422, and nothing is written.
+- **UI-32 (M-24, U-21):** a restore of an article with a pending proposal: 409 with that proposal, and nothing is written.
 
 ## The loop test (Playwright, fake model, `e2e`)
 

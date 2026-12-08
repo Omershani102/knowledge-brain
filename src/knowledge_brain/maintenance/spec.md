@@ -65,7 +65,7 @@ Each requirement has an ID, so every test can name the requirement it proves.
 ### Versions
 
 - **M-17:** Every content change creates a new version. Old versions are kept and never changed.
-- **M-18:** Moved to Later (L-2). The brief marks it optional; M-17 keeps every version, so it can be added without changing the data.
+- **M-18:** An enablement team member can see every version of an article and restore an earlier one. Restoring creates a new live version with the old content; no version is changed or removed (M-17). A restore is a manual edit, so an article with a pending proposal can't be restored (M-24). Archiving is not part of a version, so a restore doesn't unarchive. (Back from Later, L-2, approved by the user 2026-12-08, D-37; screens U-19 to U-21.)
 
 ### Learning from feedback
 
@@ -126,7 +126,7 @@ Moved to `src/knowledge_brain/maintenance/learning/spec.md` (M-19, M-20, M-30 to
 
 Ideas discussed and deferred, with the reason. They feed "areas to improve" in the README.
 - **L-1 (was M-10):** A change that affects no article is still marked processed, with the reason, so the reviewer sees it was handled and not lost. Deferred: not in the brief.
-- **L-2 (was M-18):** View an article's history and restore an earlier version (restoring creates a new version with the old content). Deferred: optional in the brief.
+- **L-2:** Moved back into scope as M-18 (2026-12-08, D-37).
 - **L-3:** Retry a blocked change automatically once its blocking proposals are resolved, instead of by the reviewer's click (M-26). Deferred: the click is enough for the MVP, and it needs no background work.
 - **L-7:** "Answer and redraft" for a new article: the reviewer answers its open questions and the model writes the article again with them (M-27). Deferred: a new flow and states beyond the brief; editing before accepting covers it for now.
 - **L-4:** A "write an article about this" button next to each gap, creating a new-article proposal through the manual-change flow. Deferred: not in the brief.

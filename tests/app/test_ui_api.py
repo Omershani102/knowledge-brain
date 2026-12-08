@@ -1,4 +1,4 @@
-"""The endpoints the screens call: tests UI-1 to UI-26 from src/knowledge_brain/app/spec.md (UI-27 is in test_boundaries.py).
+"""The endpoints the screens call: tests UI-1 to UI-26 and UI-28 to UI-32 from src/knowledge_brain/app/spec.md (UI-27 is in test_boundaries.py).
 
 FastAPI's TestClient, a fake model and a fake embedder, the real test database. Three small
 articles instead of the 30, so the fake model's answers can name every search candidate.
@@ -14,6 +14,7 @@ from typing import Any
 import psycopg
 import pytest
 from fake_services import FakeEmbedder, FakeModel
+from fastapi.encoders import jsonable_encoder
 from fastapi.testclient import TestClient
 from psycopg.rows import DictRow
 from psycopg.types.json import Jsonb
@@ -529,3 +530,86 @@ def test_ui_26_screen_addresses_get_the_app_and_unknown_api_is_a_404(make_client
     assert missing.status_code == 404 and missing.headers["content-type"].startswith("application/json")
     assert client.get("/health").json() == {"live_articles": 3}
     assert client.get("/release-notes").status_code == 200
+
+
+# ---------------------------------------------------------------------------
+# Versions and restore (U-19 to U-21, M-18)
+
+V1 = {k: ARTICLES[0][k] for k in ("title", "category", "tags", "body")}
+V2 = {**V1, "body": LIMITS.replace("250 actions", "1,000 actions")}
+V3 = {**V2, "title": "Automation limits by plan"}
+
+
+@pytest.fixture
+def history(db: psycopg.Connection[DictRow], client: TestClient) -> int:
+    """kb-001 with three versions: v1 loaded, v2 from an accepted proposal of CHG-A, v3 a manual edit of the title."""
+    add_change(db, "CHG-A", "processed", 1)
+    proposal = add_proposal(db, "CHG-A", "update", "kb-001")
+    assert client.post(f"/api/proposals/{proposal}/accept", json={"who": "dana"}).status_code == 200
+    assert client.put("/api/articles/kb-001", json={"who": "noa", **V3}).status_code == 200
+    return proposal
+
+
+def test_ui_28_an_article_lists_its_versions_newest_first(client: TestClient, history: int) -> None:
+    versions = client.get("/api/articles/kb-001/versions").json()
+
+    assert [v["version"] for v in versions] == [3, 2, 1]
+    assert [v["live"] for v in versions] == [True, False, False]
+    keys = ("created_by", "source", "proposal_id", "change_id", "restored_from")
+    assert {k: versions[0][k] for k in keys} == {"created_by": "noa", "source": "manual", "proposal_id": None, "change_id": None, "restored_from": None}
+    assert {k: versions[1][k] for k in keys} == {"created_by": "dana", "source": "proposal", "proposal_id": history, "change_id": "CHG-A", "restored_from": None}
+    assert versions[2]["source"] == "seed" and all(v["created_at"] for v in versions)
+    assert client.get("/api/articles/kb-999/versions").status_code == 404
+
+
+def test_ui_29_a_version_shows_its_content_and_what_changed_from_the_one_before(client: TestClient, history: int) -> None:
+    v2 = client.get("/api/articles/kb-001/versions/2").json()
+    assert {k: v2[k] for k in V2} == V2
+    assert v2["diff"] == jsonable_encoder(diff_lines(V1["body"], V2["body"]))
+    assert v2["changed_fields"] == [] and v2["change_id"] == "CHG-A"
+
+    v3 = client.get("/api/articles/kb-001/versions/3").json()
+    assert v3["changed_fields"] == ["title"] and all(line["kind"] == "same" for line in v3["diff"])
+
+    v1 = client.get("/api/articles/kb-001/versions/1").json()
+    assert {k: v1[k] for k in V1} == V1 and v1["diff"] == [] and v1["changed_fields"] == []
+    assert client.get("/api/articles/kb-001/versions/9").status_code == 404
+    assert client.get("/api/articles/kb-999/versions/1").status_code == 404
+
+
+def test_ui_30_a_restore_is_a_new_live_version_with_the_old_content(
+    db: psycopg.Connection[DictRow], client: TestClient, history: int
+) -> None:
+    response = client.put("/api/articles/kb-001", json={"who": "dana", "restored_from": 1, **V1})
+
+    assert response.status_code == 200 and response.json()["version"] == 4
+    newest = client.get("/api/articles/kb-001/versions").json()[0]
+    assert {k: newest[k] for k in ("version", "live", "source", "restored_from", "created_by")} == {
+        "version": 4, "live": True, "source": "manual", "restored_from": 1, "created_by": "dana",
+    }
+    # History is added to, never rewritten (M-17).
+    for number, content in ((1, V1), (2, V2), (3, V3)):
+        old = client.get(f"/api/articles/kb-001/versions/{number}").json()
+        assert {k: old[k] for k in content} == content
+    # What the support agent reads is the restored text.
+    assert one(db, "SELECT title, body FROM live_articles WHERE id = 'kb-001'") == {"title": V1["title"], "body": V1["body"]}
+
+
+def test_ui_31_a_restore_from_the_live_or_an_unknown_version_is_refused(
+    db: psycopg.Connection[DictRow], client: TestClient, history: int
+) -> None:
+    for restored_from in (3, 99):
+        response = client.put("/api/articles/kb-001", json={"who": "dana", "restored_from": restored_from, **V1})
+        assert response.status_code == 422
+    assert live_version(db, "kb-001") == 3
+
+
+def test_ui_32_a_locked_article_cant_be_restored(db: psycopg.Connection[DictRow], client: TestClient) -> None:
+    assert client.put("/api/articles/kb-001", json={"who": "noa", **V3}).status_code == 200
+    add_change(db, "CHG-A", "processed", 1)
+    pending = add_proposal(db, "CHG-A", "update", "kb-001", base_version=2)
+
+    response = client.put("/api/articles/kb-001", json={"who": "dana", "restored_from": 1, **V1})
+
+    assert response.status_code == 409 and response.json()["blocking_proposal"] == pending
+    assert live_version(db, "kb-001") == 2

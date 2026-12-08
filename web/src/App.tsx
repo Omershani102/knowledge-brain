@@ -9,6 +9,7 @@ import GapsPage from "./pages/GapsPage";
 import LibraryPage from "./pages/LibraryPage";
 import NewChangePage from "./pages/NewChangePage";
 import QueuePage from "./pages/QueuePage";
+import VersionPage from "./pages/VersionPage";
 
 export default function App() {
   const { name, setName } = useName();
@@ -35,6 +36,7 @@ export default function App() {
           <Route path="/library" element={<LibraryPage />} />
           <Route path="/articles/:id" element={<ArticlePage />} />
           <Route path="/articles/:id/edit" element={<EditorPage />} />
+          <Route path="/articles/:id/versions/:n" element={<VersionPage />} />
           <Route path="/new-change" element={<NewChangePage />} />
           <Route path="/gaps" element={<GapsPage />} />
           <Route path="/ask" element={<AskPage />} />
