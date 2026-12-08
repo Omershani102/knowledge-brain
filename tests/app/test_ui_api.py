@@ -387,9 +387,9 @@ def test_ui_17_the_library_lists_filters_and_searches_archived_last(db: psycopg.
     db.commit()
 
     listed = client.get("/api/articles").json()
-    assert [(a["id"], a["archived"]) for a in listed] == [("kb-003", False), ("kb-002", False), ("kb-001", True)]
+    assert [(a["id"], a["archived"]) for a in listed] == [("kb-002", False), ("kb-003", False), ("kb-001", True)]
     assert [a["id"] for a in client.get("/api/articles", params={"category": "Views"}).json()] == ["kb-002"]
-    assert [a["id"] for a in client.get("/api/articles", params={"q": "Gantt"}).json()] == ["kb-003", "kb-002"]
+    assert [a["id"] for a in client.get("/api/articles", params={"q": "Gantt"}).json()] == ["kb-002", "kb-003"]
     # By ID, whole or in part, in any case: a support agent often remembers only the number.
     for q in ("kb-002", "002", "KB-002"):
         assert [a["id"] for a in client.get("/api/articles", params={"q": q, "by": "id"}).json()] == ["kb-002"]

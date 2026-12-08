@@ -333,7 +333,7 @@ SearchBy = Literal["text", "id"]
 def article_list(
     conn: psycopg.Connection[DictRow], q: str | None = None, category: str | None = None, by: SearchBy = "text"
 ) -> list[ArticleRow]:
-    """Every article's live version, archived ones last (U-12). By text, `q` must match all its words, like a
+    """Every article's live version by ID, archived ones last (U-12). By text, `q` must match all its words, like a
     search box (websearch_to_tsquery), unlike the write side's search, which ranks any shared word
     (core/search.py). By ID, `q` is any part of the ID, case ignored: people often remember only the number."""
     rows = conn.execute(
@@ -345,7 +345,8 @@ def article_list(
                OR (%(by)s = 'text' AND v.search_text @@ websearch_to_tsquery('english', %(q)s))
                OR (%(by)s = 'id' AND a.id ILIKE '%%' || %(q)s || '%%'))
           AND (%(category)s::text IS NULL OR v.category = %(category)s)
-        ORDER BY a.archived, v.title, a.id
+        -- IDs are zero-padded (kb-007), so text order is number order.
+        ORDER BY a.archived, a.id
         """,
         {"q": q or None, "by": by, "category": category or None},
     ).fetchall()
