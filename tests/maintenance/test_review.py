@@ -1,5 +1,5 @@
 """Review, manual changes, versions and the read side: tests Rev-1 to Rev-12, Man-1 to Man-4,
-Ver-1, Ver-2, Read-1 to Read-3 and Gap-1 from maintenance/spec.md. No model; a fake embedder."""
+Ver-1, Ver-2, Read-1 to Read-3 and Gap-1 from src/knowledge_brain/maintenance/spec.md. No model; a fake embedder."""
 
 import threading
 from typing import Any
@@ -13,6 +13,7 @@ from knowledge_brain.maintenance.review import (
     ACCEPT_FAILED,
     ALREADY_DECIDED,
     LOCKED,
+    Content,
     OUTDATED,
     accept_proposal,
     archive_article,
@@ -23,6 +24,11 @@ from knowledge_brain.core.live_articles import get_article, list_gaps, record_ga
 
 OLD = "Standard gets 250 actions per month. Ask about the giraffe plan."
 EDITS = [{"find": "250", "replace": "1,000"}, {"find": "giraffe", "replace": "zebrafish"}]
+def content(body: str) -> Content:
+    """What the editor sends (U-10): all four fields, here with the fixtures' title, category and tags."""
+    return Content("Limits", "Automations", ["limits"], body)
+
+
 NEW_ARTICLE = {"title": "Run history", "category": "Automations", "tags": ["runs", "history", "logs"], "body": "Run history lists runs."}
 
 
@@ -107,10 +113,12 @@ def test_rev_2_edit_then_accept_stores_the_reviewers_text(db: psycopg.Connection
     three_versions(db)
     pid = add_proposal(db, "update")
 
-    accept_proposal(test_db_url, FakeEmbedder(), pid, "omer", edited_body="Standard gets 1,500 actions per month.")
+    accept_proposal(test_db_url, FakeEmbedder(), pid, "omer", edited=content("Standard gets 1,500 actions per month."))
 
     assert versions(db)[3]["body"] == "Standard gets 1,500 actions per month."
-    assert proposal(db, pid)["final_article"] == {"body": "Standard gets 1,500 actions per month."}
+    assert proposal(db, pid)["final_article"] == {
+        "title": "Limits", "category": "Automations", "tags": ["limits"], "body": "Standard gets 1,500 actions per month.",
+    }
 
 
 def test_rev_3_and_4_reject_with_or_without_a_reason_leaves_the_article(db: psycopg.Connection[DictRow], test_db_url: str) -> None:
@@ -228,7 +236,7 @@ def test_rev_12_an_embedding_failure_writes_nothing_and_says_retry(db: psycopg.C
 def test_man_1_a_manual_edit_creates_a_new_live_version(db: psycopg.Connection[DictRow], test_db_url: str) -> None:
     three_versions(db)
 
-    result = edit_article(test_db_url, FakeEmbedder(), "kb-001", "dana", "Hand-written text.")
+    result = edit_article(test_db_url, FakeEmbedder(), "kb-001", "dana", content("Hand-written text."))
 
     assert (result.outcome, result.version) == ("saved", 4)
     assert versions(db)[3] == {"version": 4, "body": "Hand-written text.", "source": "manual", "created_by": "dana", "proposal_id": None}
@@ -240,7 +248,7 @@ def test_man_2_and_3_a_pending_proposal_locks_manual_edit_and_archive(db: psycop
     pid = add_proposal(db, "update")
     embedder = FakeEmbedder()
 
-    edit = edit_article(test_db_url, embedder, "kb-001", "dana", "Hand-written text.")
+    edit = edit_article(test_db_url, embedder, "kb-001", "dana", content("Hand-written text."))
     archive = archive_article(test_db_url, "kb-001", "dana")
 
     for result in (edit, archive):
@@ -253,7 +261,7 @@ def test_man_4_after_the_proposal_is_decided_the_manual_edit_works(db: psycopg.C
     three_versions(db)
     reject_proposal(test_db_url, add_proposal(db, "update"), "omer")
 
-    assert edit_article(test_db_url, FakeEmbedder(), "kb-001", "dana", "Hand-written text.").outcome == "saved"
+    assert edit_article(test_db_url, FakeEmbedder(), "kb-001", "dana", content("Hand-written text.")).outcome == "saved"
     assert archive_article(test_db_url, "kb-001", "dana").outcome == "archived"
 
 
@@ -264,7 +272,7 @@ def test_man_4_after_the_proposal_is_decided_the_manual_edit_works(db: psycopg.C
 def test_ver_1_and_2_versions_are_kept_unchanged_and_numbered_without_gaps(db: psycopg.Connection[DictRow], test_db_url: str) -> None:
     add_article(db, "kb-001", [OLD])
     before = versions(db)[0]
-    edit_article(test_db_url, FakeEmbedder(), "kb-001", "dana", "Second.")
+    edit_article(test_db_url, FakeEmbedder(), "kb-001", "dana", content("Second."))
     pid = add_proposal(db, "update", base_version=2, edits=[{"find": "Second.", "replace": "Third."}])
     accept_proposal(test_db_url, FakeEmbedder(), pid, "omer")
 

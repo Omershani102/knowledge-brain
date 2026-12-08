@@ -6,6 +6,7 @@ crosses a boundary fails here instead of slowly mixing the two sides.
 """
 
 import ast
+import re
 from pathlib import Path
 
 import pytest
@@ -48,3 +49,10 @@ def test_every_module_is_in_one_of_the_four_packages() -> None:
     loose = [p.name for p in PACKAGE.glob("*.py") if p.name != "__init__.py"]
     assert loose == []
     assert {p.name for p in PACKAGE.iterdir() if p.is_dir() and not p.name.startswith("__")} == set(ALLOWED)
+
+
+def test_ui_27_the_app_package_holds_no_sql() -> None:
+    """src/knowledge_brain/app/spec.md UT-1: app/ only turns HTTP into calls; every query lives in core or maintenance."""
+    sql = re.compile(r"\b(SELECT|INSERT|UPDATE|DELETE)\b")
+    found = [str(p.relative_to(PACKAGE)) for p in (PACKAGE / "app").rglob("*.py") if sql.search(p.read_text(encoding="utf-8"))]
+    assert found == []

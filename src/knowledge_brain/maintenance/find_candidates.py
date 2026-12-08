@@ -1,4 +1,4 @@
-"""Finding the articles a change may affect (maintenance/spec.md T-2, M-6, M-25).
+"""Finding the articles a change may affect (src/knowledge_brain/maintenance/spec.md T-2, M-6, M-25).
 
 Search (core/search.py) only narrows the articles to the top K candidates; a model decides
 on each later (T-3 step 4).

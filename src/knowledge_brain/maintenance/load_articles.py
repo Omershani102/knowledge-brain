@@ -1,4 +1,4 @@
-"""The initial load (maintenance/spec.md T-7, requirement M-1).
+"""The initial load (src/knowledge_brain/maintenance/spec.md T-7, requirement M-1).
 
 On startup, if there are no articles yet, the 30 articles from the JSON file become
 version 1 of each article. If there are articles, nothing happens, so edits made

@@ -1,5 +1,5 @@
 """Processing a change end to end with a fake model and embedder: tests Prop-1 to Prop-8,
-Prop-10, Recv-6, Block-1 to Block-8 and NotRel-1, NotRel-2 from maintenance/spec.md, plus the new-article format check."""
+Prop-10, Recv-6, Block-1 to Block-8 and NotRel-1, NotRel-2 from src/knowledge_brain/maintenance/spec.md, plus the new-article format check."""
 
 import json
 from datetime import UTC, date, datetime

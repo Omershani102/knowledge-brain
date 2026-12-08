@@ -1,4 +1,4 @@
-"""The support agent: one question in, one reply out (support_agent/spec.md T-1, D-29).
+"""The support agent: one question in, one reply out (src/knowledge_brain/support_agent/spec.md T-1, D-29).
 
 A workflow, not an agent loop: the steps are known in advance, so code runs them and the
 model makes narrow decisions inside them.

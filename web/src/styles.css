@@ -1,0 +1,57 @@
+/* Plain and readable; polish matters less than the flow (the brief). */
+body { margin: 0; font-family: system-ui, sans-serif; color: #1d1d1f; background: #fafafa; }
+main { max-width: 960px; margin: 0 auto; padding: 1.5rem; }
+.top { display: flex; align-items: center; gap: 1.5rem; padding: 0.75rem 1.5rem; background: #fff; border-bottom: 1px solid #ddd; }
+.top nav { display: flex; gap: 1rem; flex: 1; }
+.top nav a { color: #444; text-decoration: none; }
+.top nav a.active { color: #0b57d0; font-weight: 600; }
+.name input { width: 10rem; }
+.muted { color: #777; }
+.card { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 1rem; margin-bottom: 1rem; }
+.error { color: #b3261e; }
+.notice { background: #fff8e1; border: 1px solid #f0d58c; border-radius: 6px; padding: 0.5rem 0.75rem; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+h1 { font-size: 1.4rem; }
+h3 { display: flex; gap: 0.5rem; align-items: baseline; font-size: 1.05rem; margin-top: 0; }
+.row { display: flex; gap: 1rem; align-items: baseline; color: inherit; text-decoration: none; }
+.row:hover { border-color: #0b57d0; }
+.row .id { font-weight: 600; min-width: 6rem; }
+.row .title { flex: 1; }
+.row.attention, .card.attention { border-left: 4px solid #b3261e; }
+.row.processing { border-left: 4px solid #f0b400; }
+.row.review { border-left: 4px solid #0b57d0; }
+.status { margin-left: auto; font-size: 0.8rem; padding: 0.1rem 0.5rem; border-radius: 99px; background: #eee; }
+.status.accepted { background: #d7f5dd; }
+.status.rejected, .status.outdated { background: #fde2e0; }
+.diff { border: 1px solid #ddd; border-radius: 6px; padding: 0.25rem 0; font-family: ui-monospace, Consolas, monospace; font-size: 0.85rem; line-height: 1.5; overflow: hidden; }
+.diff-line { display: flex; white-space: pre-wrap; min-height: 1.5em; }
+.diff-line.removed { background: #ffebe9; }
+.diff-line.added { background: #e6ffec; }
+.diff-sign { flex: none; width: 1.5em; text-align: center; color: #888; user-select: none; }
+.diff-text { flex: 1; padding-right: 0.5rem; }
+.diff-line.removed mark { background: #ffc1bd; color: inherit; }
+.diff-line.added mark { background: #abf2bc; color: inherit; }
+.actions { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin-top: 0.75rem; }
+.editor { display: flex; flex-direction: column; gap: 0.6rem; margin-top: 0.75rem; }
+.editor label { display: flex; flex-direction: column; gap: 0.2rem; font-weight: 600; }
+.editor input, .editor select, .editor textarea { font: inherit; font-weight: normal; padding: 0.3rem; }
+.notice { margin: 0.5rem 0; }
+.filters { display: flex; gap: 0.5rem; margin-bottom: 0.75rem; }
+.filters input { flex: 1; font: inherit; padding: 0.3rem; }
+.row.archived { opacity: 0.6; }
+.button { display: inline-block; padding: 0.15rem 0.6rem; border: 1px solid #767676; border-radius: 3px; background: #efefef; color: inherit; text-decoration: none; font-size: 0.85rem; }
+.markdown { line-height: 1.6; }
+.plans { display: flex; gap: 1rem; flex-wrap: wrap; border: 1px solid #ddd; border-radius: 6px; }
+.plans legend { font-weight: 600; }
+.plans label { flex-direction: row; font-weight: normal; gap: 0.3rem; }
+.chat-head { display: flex; align-items: center; justify-content: space-between; }
+.chat { display: flex; flex-direction: column; gap: 0.5rem; padding-bottom: 5rem; }
+.bubble { background: #fff; border: 1px solid #ddd; border-radius: 10px; padding: 0.6rem 0.9rem; margin: 0.4rem 0; max-width: 80%; }
+.bubble p { margin: 0.3rem 0; }
+.bubble.mine { margin-left: auto; background: #e8f0fe; border-color: #c6d7fb; white-space: pre-wrap; }
+.bubble.declined, .bubble.failed { background: #fff8e1; border-color: #f0d58c; }
+.small { font-size: 0.8rem; }
+.sources { margin: 0.4rem 0 0; padding-left: 1.5rem; font-size: 0.9rem; }
+.ask-form { position: fixed; bottom: 0; left: 0; right: 0; display: flex; gap: 0.5rem; padding: 0.75rem max(1.5rem, calc((100% - 960px) / 2 + 1.5rem)); background: #fff; border-top: 1px solid #ddd; }
+.ask-form input { flex: 1; font: inherit; padding: 0.4rem; }

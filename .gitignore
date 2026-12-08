@@ -4,6 +4,13 @@
 # Personal Claude instructions
 CLAUDE.local.md
 
+# Personal editor settings
+.vscode/
+
 # Python
 __pycache__/
 .venv/
+
+# The screens: installed packages and the build
+web/node_modules/
+web/dist/

@@ -1,4 +1,4 @@
-"""The job that checks the channel for new changes (maintenance/spec.md T-6, M-2, M-3).
+"""The job that checks the channel for new changes (src/knowledge_brain/maintenance/spec.md T-6, M-2, M-3).
 
 It reads the channel over HTTP, as it would read a real channel, and saves every change
 it hasn't seen. Saving is safe to repeat: a change already recorded is skipped.

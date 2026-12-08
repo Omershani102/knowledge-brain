@@ -1,5 +1,9 @@
 """Shared test setup: a separate database, brain_test, on the same Postgres.
 
+Tests are grouped in folders by package (core, maintenance, support_agent, app). This file
+sits above them, so pytest puts tests/ on the import path and every folder can import
+fake_services.
+
 It is dropped and created again once per test run, and every table is emptied
 before each test, so tests never see each other's data or touch the dev database.
 """

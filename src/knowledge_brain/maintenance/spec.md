@@ -1,6 +1,6 @@
 # Maintenance spec: keeping the articles up to date
 
-**Status:** product spec approved (2026-12-06). Technical spec approved (2026-12-06), see "Technical spec" at the end. Tests: code tests approved (2026-12-06); the answer key is approved for CHG-001 and CHG-002, open for CHG-003 and CHG-004. Questions 3 and 6 closed on 2026-12-07 (M-26, D-23); its tests Block-1 to Block-6 were approved and pass. M-28 and M-29 added 2026-12-07 (D-27), tests Block-7, Block-8, NotRel-1, NotRel-2. Question 4 closed on 2026-12-08 (D-30): learning requirements M-30 to M-35 written; learning now has its own spec, `learning/spec.md`.
+**Status:** product spec approved (2026-12-06). Technical spec approved (2026-12-06), see "Technical spec" at the end. Tests: code tests approved (2026-12-06); the answer key is approved for CHG-001 and CHG-002, open for CHG-003 and CHG-004. Questions 3 and 6 closed on 2026-12-07 (M-26, D-23); its tests Block-1 to Block-6 were approved and pass. M-28 and M-29 added 2026-12-07 (D-27), tests Block-7, Block-8, NotRel-1, NotRel-2. Question 4 closed on 2026-12-08 (D-30): learning requirements M-30 to M-35 written; learning now has its own spec, `src/knowledge_brain/maintenance/learning/spec.md`.
 
 The order for this part: product spec → technical spec → tests → code. Each step is approved by the user before the next one starts. The users, overview and entities are in `docs/product-spec.md`; read it first.
 
@@ -14,7 +14,7 @@ The write side of the system: everything that changes the articles.
 - Finding the affected articles and drafting proposals.
 - Reviewing proposals, and manual edits.
 - Versions and conflicts.
-- Learning from review feedback: specified in `learning/spec.md`.
+- Learning from review feedback: specified in `src/knowledge_brain/maintenance/learning/spec.md`.
 - The contract with the read side: what the support agent is allowed to see.
 
 This spec defines the operations and their behaviour. The screens that call them (library, editor, review queue) are specified in the reviewer-UI spec. The support agent is in its own spec.
@@ -69,13 +69,13 @@ Each requirement has an ID, so every test can name the requirement it proves.
 
 ### Learning from feedback
 
-Moved to `learning/spec.md` (M-19, M-20, M-30 to M-35 keep their IDs). Required by the brief, so not in Later.
+Moved to `src/knowledge_brain/maintenance/learning/spec.md` (M-19, M-20, M-30 to M-35 keep their IDs). Required by the brief, so not in Later.
 
 ### The contract with the read side
 
 - **M-21:** The support agent sees only the live version of articles that are not archived. Drafts and proposals are never visible to it.
 - **M-22:** Merged into M-13.
-- **M-23:** Questions the support agent could not answer (gaps) are listed for the enablement team, each with the question, when it was asked, and why it was declined (not covered, or not verified: support_agent/spec.md A-3, A-4).
+- **M-23:** Questions the support agent could not answer (gaps) are listed for the enablement team, each with the question, when it was asked, and why it was declined (not covered, or not verified: src/knowledge_brain/support_agent/spec.md A-3, A-4).
 
 ## Flows
 
@@ -102,7 +102,7 @@ Moved to `learning/spec.md` (M-19, M-20, M-30 to M-35 keep their IDs). Required 
 
 **Archive:** by an accepted proposal, or by hand when the article has no pending proposal → the article is hidden from the support agent.
 
-**Learning:** see `learning/spec.md`.
+**Learning:** see `src/knowledge_brain/maintenance/learning/spec.md`.
 
 ## Rules
 
@@ -132,7 +132,7 @@ Ideas discussed and deferred, with the reason. They feed "areas to improve" in t
 - **L-4:** A "write an article about this" button next to each gap, creating a new-article proposal through the manual-change flow. Deferred: not in the brief.
 - **L-5:** Scan for already-outdated articles at load time (the brief says some may be). Deferred: the brief asks only to react to changes, and the feed's changes surface most of them.
 - **L-6:** A change can propose to restore an archived article (e.g. a removed feature comes back), as a fourth proposal type. Deferred: not in the brief, and none of the 4 changes needs it.
-- **L-8, L-9:** moved to `learning/spec.md`.
+- **L-8, L-9:** moved to `src/knowledge_brain/maintenance/learning/spec.md`.
 
 ## Open questions
 
@@ -152,7 +152,7 @@ The original questions keep their numbers so earlier notes still match.
 
 ### Closed (2026-12-08, recorded in `docs/design.md` as D-30)
 
-- **4. Learning approach:** rules the model writes from rejects with a reason and from edits, saved and active at once, with a notice to edit or delete. Only the relevant rules are given to the model, and a new rule is checked against similar ones (M-30 to M-35). Examples from past decisions are the scale path (L-8). Specified in `learning/spec.md`.
+- **4. Learning approach:** rules the model writes from rejects with a reason and from edits, saved and active at once, with a notice to edit or delete. Only the relevant rules are given to the model, and a new rule is checked against similar ones (M-30 to M-35). Examples from past decisions are the scale path (L-8). Specified in `src/knowledge_brain/maintenance/learning/spec.md`.
 
 ### Closed (2026-12-07, recorded in `docs/design.md` as D-23)
 
@@ -176,7 +176,7 @@ How the requirements above are built. Every choice here is recorded with its opt
 - **`article_versions`:** `article_id`, `version` (primary key together), `title`, `category`, `tags`, `body`, `embedding` (pgvector), `search_text` (Postgres full-text vector), `created_at`, `created_by`, `source` (`seed`, `proposal`, `manual`), `proposal_id` (when the source is a proposal). Rows are never updated or deleted (M-17).
 - **`changes`:** `id` (`CHG-001` or `MAN-001`, primary key), `source` (`channel`, `manual`), `published_at`, `title`, `change_type` (`update`, `new_feature`, `deprecation`), `plans_affected`, `description`, `status` (`received`, `processing`, `processed`, `failed`, `blocked`, `not_relevant`), `received_at`, `processed_at`, `error_summary` (a fixed, user-safe text; details go to the log only), `blocked_by` (the IDs of the pending proposals that block the change, M-26; empty otherwise), `closed_by`, `closed_at`, `closed_reason` (who marked it Not relevant, when and why, M-29).
 - **`proposals`:** `id`, `change_id`, `article_id` (empty for a new article), `kind` (`update`, `archive`, `new`), `base_version` (empty for a new article), `edits` (for `update`: a list of `{find, replace}`), `new_article` (for `new`: title, category, tags, body), `open_questions` (for `new`: what the change doesn't say, M-27; may be empty), `reason`, `status` (`pending`, `accepted`, `rejected`, `outdated`), `decided_by`, `decided_at`, `decision_reason`, `final_edits` or `final_article` (what the reviewer accepted, when they edited first).
-- **`gaps`:** `id`, `question`, `reason` (`not_covered` or `not_verified`, support_agent/spec.md T-5), `asked_at` (M-23).
+- **`gaps`:** `id`, `question`, `reason` (`not_covered` or `not_verified`, src/knowledge_brain/support_agent/spec.md T-5), `asked_at` (M-23).
 - **`model_calls`:** every model and embedding call: `step`, `change_id`, `model`, input, output, tokens, cost, latency, `ok`. ("See first" rule in the root `CLAUDE.md`.)
 
 ### What the support agent reads (M-21)

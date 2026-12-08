@@ -1,4 +1,4 @@
-"""Answer check: the support agent on the 15 hand-written questions (support_agent/spec.md A-7).
+"""Answer check: the support agent on the 15 hand-written questions (src/knowledge_brain/support_agent/spec.md A-7).
 
 Real search and the real model, through the same answer_question the app calls. Graded by
 code; a person reads every failure before it is counted (root CLAUDE.md):

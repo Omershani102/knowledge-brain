@@ -1,4 +1,4 @@
-"""The release-notes channel and the listener that checks it: maintenance/spec.md test Recv-3 (M-2), and M-3."""
+"""The release-notes channel and the listener that checks it: src/knowledge_brain/maintenance/spec.md test Recv-3 (M-2), and M-3."""
 
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -12,7 +12,7 @@ from knowledge_brain.maintenance.channel_listener import check_channel_once
 from knowledge_brain.maintenance.release_notes_channel import read_release_notes_file, published_so_far
 from knowledge_brain.app.web_app import create_app
 
-DATA = Path(__file__).parent.parent / "data"
+DATA = Path(__file__).parents[2] / "data"
 START = datetime(2026, 12, 7, 12, 0, tzinfo=UTC)
 
 

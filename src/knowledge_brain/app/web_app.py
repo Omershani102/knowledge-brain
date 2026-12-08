@@ -1,7 +1,7 @@
-"""The web app: startup work, and the HTTP endpoints of the later pieces.
+"""The web app: startup work, the mock channel, the /api routes, and the built screens.
 
 create_app takes its dependencies as arguments, so tests can pass the test database
-and a fake embedder instead of the real ones.
+and a fake embedder and model instead of the real ones.
 """
 
 import logging
@@ -10,16 +10,19 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
 
 from knowledge_brain.core.config import get_settings
+from knowledge_brain.app.api import build_api
 from knowledge_brain.core.db import connect, init_db
 from knowledge_brain.core.embedder import Embedder, build_embedder
+from knowledge_brain.core.live_articles import count_live
 from knowledge_brain.maintenance.channel_listener import ChannelListener, fetch_from_url
 from knowledge_brain.maintenance.load_articles import load_articles_if_empty
 from knowledge_brain.maintenance.process_change import process_received_changes
 from knowledge_brain.maintenance.release_notes_channel import read_release_notes_file, published_so_far
-from knowledge_brain.maintenance.receive_changes import ManualChangeForm, ProductChange, save_manual_change
+from knowledge_brain.maintenance.receive_changes import ProductChange
 from knowledge_brain.core.model_client import ModelClient, build_model_client
 
 log = logging.getLogger("knowledge_brain")
@@ -43,8 +46,23 @@ def create_app(
     changes_path: Path | None = None,
     listen_to_channel: bool = True,
     model: ModelClient | None = None,
+    web_dist: Path | None = None,
 ) -> FastAPI:
     settings = get_settings()
+    # Built when the app starts (the embedder) or on first use (the model), then reused.
+    # A dict, so the functions below can fill it in after create_app has returned.
+    services: dict[str, object] = {"embedder": embedder, "model": model}
+
+    def get_embedder() -> Embedder:
+        if services["embedder"] is None:
+            services["embedder"] = build_embedder()
+        return services["embedder"]  # type: ignore[return-value]
+
+    def get_model() -> ModelClient:
+        if services["model"] is None:
+            services["model"] = build_model_client()
+        return services["model"]  # type: ignore[return-value]
+
     path = articles_path or Path(settings.articles_path)
     release_notes = read_release_notes_file(changes_path or Path(settings.changes_path))
     # The mock channel's clock starts with the app (T-6).
@@ -55,7 +73,7 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         try:
-            the_embedder = embedder or build_embedder()
+            the_embedder = get_embedder()
             prepare_database(database_url, the_embedder, path)
         except Exception as exc:
             # Type only: driver and SDK messages can carry hosts or URLs.
@@ -64,12 +82,11 @@ def create_app(
         # Tests turn the listener off and call check_channel_once themselves, so nothing runs behind their back.
         listener = None
         if listen_to_channel:
-            the_model = model or build_model_client()
             listener = ChannelListener(
                 database_url,
                 fetch_from_url(settings.release_notes_url),
                 settings.channel_check_seconds,
-                process=lambda: process_received_changes(database_url, the_embedder, the_model),
+                process=lambda: process_received_changes(database_url, the_embedder, get_model()),
             )
             listener.start()
         yield
@@ -83,18 +100,38 @@ def create_app(
         """The mock release-notes channel: the changes published so far, one more every interval."""
         return published_so_far(release_notes, channel_started_at, datetime.now(UTC), settings.release_notes_interval_seconds)
 
-    @app.post("/changes", status_code=201)
-    def submit_manual_change(form: ManualChangeForm) -> ProductChange:
-        """A change described by a person (M-4). FastAPI checks the form against
-        ManualChangeForm first and answers 422, naming the missing field, if it doesn't fit."""
-        with connect(database_url) as conn:
-            return save_manual_change(conn, form)
-
     @app.get("/health")
     def health() -> dict[str, int]:
         """Lets Docker and the reviewer check the app is up and how many articles are live."""
         with connect(database_url) as conn:
-            row = conn.execute("SELECT count(*) AS n FROM live_articles").fetchone()
-        return {"live_articles": row["n"] if row else 0}
+            return {"live_articles": count_live(conn)}
 
+    app.include_router(build_api(database_url, get_embedder, get_model))
+    serve_screens(app, web_dist or Path(settings.web_dist_path))
     return app
+
+
+def serve_screens(app: FastAPI, dist: Path) -> None:
+    """Serve the built React app (UT-2). Registered last, so every route above wins.
+
+    A browser address such as /articles/kb-024 is not a file: it gets index.html, and the
+    React router shows the page. Without a build (tests, or the API alone) nothing is served.
+    """
+    if not (dist / "index.html").is_file():
+        log.info("No built screens in %s; serving the API only.", dist)
+        return
+    root = dist.resolve()
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def screen(path: str) -> FileResponse:
+        if path == "api" or path.startswith("api/"):
+            raise HTTPException(404, "Not found.")  # an unknown endpoint is a 404, not the app
+        file = (root / path).resolve()
+        # is_relative_to: a path like ../../.env must never leave the build folder.
+        if path and file.is_file() and file.is_relative_to(root):
+            if file.is_relative_to(root / "assets"):
+                # The name holds a fingerprint of the content, so it never changes: keep it.
+                return FileResponse(file, headers={"Cache-Control": "public, max-age=31536000, immutable"})
+            return FileResponse(file)
+        # Checked on every load, so a new build is picked up at once (UT-2).
+        return FileResponse(root / "index.html", headers={"Cache-Control": "no-cache"})

@@ -1,4 +1,4 @@
-"""Deciding which candidate articles a change makes wrong (maintenance/spec.md T-3 step 4).
+"""Deciding which candidate articles a change makes wrong (src/knowledge_brain/maintenance/spec.md T-3 step 4).
 
 One model call per change: the model reads the change and the K candidates and returns,
 for each one, update / archive / none, plus whether a new article is needed. Code then

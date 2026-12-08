@@ -1,4 +1,4 @@
-"""Review and manual changes: the only ways content goes live (maintenance/spec.md T-5).
+"""Review and manual changes: the only ways content goes live (src/knowledge_brain/maintenance/spec.md T-5).
 
 Accept, reject, manual edit and manual archive. Each is a plain function the reviewer UI
 will call later (stage 4 builds them without endpoints, D-26).
@@ -10,8 +10,8 @@ nothing is written and the result says "retry".
 """
 
 import logging
-from dataclasses import dataclass
-from typing import Any, Literal
+from dataclasses import asdict, dataclass
+from typing import Any, Literal, get_args
 
 import psycopg
 from psycopg.rows import DictRow
@@ -19,7 +19,7 @@ from psycopg.types.json import Jsonb
 
 from knowledge_brain.core.db import connect
 from knowledge_brain.core.embedder import Embedder
-from knowledge_brain.maintenance.draft import Edit, apply_edits
+from knowledge_brain.maintenance.draft import Category, Edit, apply_edits
 from knowledge_brain.maintenance.load_articles import text_to_embed
 
 log = logging.getLogger("knowledge_brain.review")
@@ -34,6 +34,7 @@ ALREADY_DECIDED = "This proposal was already accepted or rejected."
 NOT_FOUND = "Not found."
 LOCKED = "This article has a pending proposal. Accept or reject it first."
 ARCHIVED = "This article is archived."
+INVALID_CONTENT = "Title and body can't be empty, and the category must be one of the five."
 
 
 @dataclass(frozen=True)
@@ -47,10 +48,17 @@ class Result:
 
 @dataclass(frozen=True)
 class Content:
+    """An article's content as one version holds it. Also what a person sends from the editor (U-10)."""
+
     title: str
     category: str
     tags: list[str]
     body: str
+
+    def is_valid(self) -> bool:
+        # The endpoint checks this first (422); checked here too, so no caller can store
+        # an article the library and the model prompts can't place.
+        return bool(self.title.strip()) and bool(self.body.strip()) and self.category in get_args(Category)
 
 
 # ---------------------------------------------------------------------------
@@ -62,22 +70,24 @@ def accept_proposal(
     embedder: Embedder,
     proposal_id: int,
     who: str,
-    edited_body: str | None = None,
+    edited: Content | None = None,
 ) -> Result:
-    """Accept a pending proposal, or edit-then-accept it with `edited_body` (the whole new body).
+    """Accept a pending proposal, or edit-then-accept it with `edited` (all four fields, U-10).
 
     Update: a new version from the edits (or the edited body) goes live. New: the next free
     ID (kb-031, ...) at version 1. Archive: the article is hidden. If the article changed
     or was archived since the proposal was drafted, the proposal becomes 'outdated' and
     nothing is written (M-14).
     """
+    if edited is not None and not edited.is_valid():
+        return Result("refused", INVALID_CONTENT)
     with connect(database_url) as conn:
         proposal = conn.execute("SELECT * FROM proposals WHERE id = %s", (proposal_id,)).fetchone()
         if proposal is None:
             return Result("refused", NOT_FOUND)
         if proposal["status"] != "pending":
             return Result("refused", ALREADY_DECIDED)
-        content = None if proposal["kind"] == "archive" else _accepted_content(conn, proposal, edited_body)
+        content = None if proposal["kind"] == "archive" else _accepted_content(conn, proposal, edited)
 
     vector = None
     if content is not None:
@@ -88,7 +98,8 @@ def accept_proposal(
             log.warning("Accepting proposal %s failed (%s).", proposal_id, type(exc).__name__)
             return Result("failed", ACCEPT_FAILED)
 
-    final = Jsonb({"body": edited_body}) if edited_body is not None else None
+    # The reviewer's version is kept beside the proposal's own text, so learning can compare them (M-30).
+    final = Jsonb(asdict(edited)) if edited is not None else None
     with connect(database_url) as conn, conn.transaction():
         # Lock the proposal: two accepts of the same proposal can't both pass the check below.
         row = conn.execute("SELECT status FROM proposals WHERE id = %s FOR UPDATE", (proposal_id,)).fetchone()
@@ -143,11 +154,13 @@ def reject_proposal(database_url: str | None, proposal_id: int, who: str, reason
     return Result("rejected", article_id=row["article_id"])
 
 
-def _accepted_content(conn: psycopg.Connection[DictRow], proposal: dict[str, Any], edited_body: str | None) -> Content:
-    """The article as it will go live. An update applies its edits to the version it was drafted on."""
+def _accepted_content(conn: psycopg.Connection[DictRow], proposal: dict[str, Any], edited: Content | None) -> Content:
+    """The article as it will go live: the reviewer's version if they edited, else the proposal's."""
+    if edited is not None:
+        return edited
     if proposal["kind"] == "new":
         new = proposal["new_article"]
-        return Content(new["title"], new["category"], new["tags"], edited_body if edited_body is not None else new["body"])
+        return Content(new["title"], new["category"], new["tags"], new["body"])
     base = conn.execute(
         "SELECT title, category, tags, body FROM article_versions WHERE article_id = %s AND version = %s",
         (proposal["article_id"], proposal["base_version"]),
@@ -155,7 +168,7 @@ def _accepted_content(conn: psycopg.Connection[DictRow], proposal: dict[str, Any
     assert base is not None
     # If the article has moved on, these edits may no longer apply; the version check in the
     # transaction marks the proposal outdated, so the body built here is never written.
-    body = edited_body if edited_body is not None else apply_edits(base["body"], [Edit(**e) for e in proposal["edits"]])
+    body = apply_edits(base["body"], [Edit(**e) for e in proposal["edits"]])
     return Content(base["title"], base["category"], base["tags"], body)
 
 
@@ -191,17 +204,17 @@ def edit_article(
     embedder: Embedder,
     article_id: str,
     who: str,
-    body: str,
-    title: str | None = None,
+    content: Content,
 ) -> Result:
-    """Save a manual edit as a new live version. Refused while the article has a pending proposal."""
+    """Save a manual edit of all four fields as a new live version (U-10). Refused while the article has a pending proposal."""
+    if not content.is_valid():
+        return Result("refused", INVALID_CONTENT, article_id=article_id)
     with connect(database_url) as conn:
         current = _live(conn, article_id)
         if current is None:
             return Result("refused", NOT_FOUND)
         if refusal := _refusal(conn, article_id):
             return refusal  # checked before the embedding too, so a refused edit costs nothing
-    content = Content(title or current["title"], current["category"], current["tags"], body)
     try:
         vector = embedder.embed([text_to_embed(content.title, content.body)], "document", step="manual_edit")[0]
     except Exception as exc:

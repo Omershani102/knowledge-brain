@@ -1,0 +1,348 @@
+"""What the screens read (src/knowledge_brain/app/spec.md UT-1): the queue, a change page, the library, an article page, and the diff.
+
+Reads only. Every write goes through review.py and process_change.py. Kept apart from
+core/live_articles.py on purpose: that is the support agent's contract and sees live articles
+only (M-21), while these screens also show archived articles, proposals and versions.
+
+Each function returns dataclasses; the app turns them into JSON. The data is ready to show
+(D-33: a thin front), so the screens make no decision of their own.
+"""
+
+import difflib
+import re
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any, Literal
+
+import psycopg
+from psycopg.rows import DictRow
+
+from knowledge_brain.maintenance.draft import Edit, apply_edits
+from knowledge_brain.maintenance.process_change import Blocker, blocked_changes, changes_waiting_for
+from knowledge_brain.maintenance.review import Content
+
+# ---------------------------------------------------------------------------
+# The diff (U-6, UT-5)
+
+LineKind = Literal["same", "removed", "added"]
+
+
+@dataclass(frozen=True)
+class Segment:
+    text: str
+    changed: bool  # inside a removed or added line: this piece is what changed
+
+
+@dataclass(frozen=True)
+class DiffLine:
+    kind: LineKind
+    segments: list[Segment]
+
+
+def diff_lines(before: str, after: str) -> list[DiffLine]:
+    """The change from `before` to `after`, line by line, as on GitHub (UT-5).
+
+    Each line of the full article comes back once, or twice when it changed: first as removed,
+    then as added. Joining the 'same' and 'removed' lines with "\n" gives `before` exactly;
+    'same' and 'added' give `after` (test UI-3).
+    """
+    old, new = before.split("\n"), after.split("\n")
+    lines: list[DiffLine] = []
+    # autojunk=False: the heuristic that skips frequent items would treat blank lines and
+    # spaces as junk and align worse; the articles are short, so the full match is cheap.
+    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
+        if op == "equal":
+            lines += [DiffLine("same", [Segment(text, False)]) for text in old[i1:i2]]
+        elif op == "delete":
+            lines += [DiffLine("removed", [Segment(text, False)]) for text in old[i1:i2]]
+        elif op == "insert":
+            lines += [DiffLine("added", [Segment(text, False)]) for text in new[j1:j2]]
+        else:  # 'replace': show which words changed inside these lines
+            removed, added = _changed_words("\n".join(old[i1:i2]), "\n".join(new[j1:j2]))
+            lines += [DiffLine("removed", segments) for segments in removed]
+            lines += [DiffLine("added", segments) for segments in added]
+    return lines
+
+
+def _changed_words(before: str, after: str) -> tuple[list[list[Segment]], list[list[Segment]]]:
+    """Compare two blocks of lines word by word; return each block's lines with the changed pieces flagged."""
+    old, new = _tokens(before), _tokens(after)
+    old_changed, new_changed = [False] * len(old), [False] * len(new)
+    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
+        if op != "equal":
+            old_changed[i1:i2] = [True] * (i2 - i1)
+            new_changed[j1:j2] = [True] * (j2 - j1)
+    return _split_lines(old, old_changed), _split_lines(new, new_changed)
+
+
+def _tokens(text: str) -> list[str]:
+    # Words, punctuation marks and spaces are separate tokens, so "time" -> "time." flags only
+    # the "."; a line break is its own token so the block can be cut back into lines.
+    return re.findall(r"\n|[^\S\n]+|\w+|[^\w\s]", text)
+
+
+def _split_lines(tokens: list[str], changed: list[bool]) -> list[list[Segment]]:
+    lines: list[list[Segment]] = [[]]
+    for token, is_changed in zip(tokens, changed, strict=True):
+        if token == "\n":
+            lines.append([])
+        elif lines[-1] and lines[-1][-1].changed == is_changed:
+            # Joined to the previous piece when both are changed or both are not: fewer, longer pieces.
+            lines[-1][-1] = Segment(lines[-1][-1].text + token, is_changed)
+        else:
+            lines[-1].append(Segment(token, is_changed))
+    return [line or [Segment("", False)] for line in lines]
+
+
+# ---------------------------------------------------------------------------
+# The queue (U-3)
+
+QueueGroup = Literal["attention", "processing", "review"]
+GROUP_ORDER: dict[QueueGroup, int] = {"attention": 0, "processing": 1, "review": 2}
+
+
+@dataclass(frozen=True)
+class QueueChange:
+    id: str
+    title: str
+    source: str
+    status: str
+    group: QueueGroup
+    pending_count: int
+    waits_for: list[Blocker]  # a blocked change: the proposals it waits for (M-28)
+    ready: bool  # a blocked change whose blockers are all decided: Retry or Not relevant
+
+
+@dataclass(frozen=True)
+class Queue:
+    pending_total: int
+    changes: list[QueueChange]
+
+
+def queue(conn: psycopg.Connection[DictRow]) -> Queue:
+    """The changes that need attention, in the order of U-3."""
+    rows = conn.execute(
+        """
+        SELECT c.id, c.title, c.source, c.status, c.published_at,
+               count(p.id) FILTER (WHERE p.status = 'pending') AS pending_count
+        FROM changes c LEFT JOIN proposals p ON p.change_id = c.id
+        GROUP BY c.id
+        ORDER BY c.published_at, c.id
+        """
+    ).fetchall()
+    blocked = {b.change_id: b for b in blocked_changes(conn)}
+
+    changes: list[QueueChange] = []
+    for row in rows:
+        group = _group(row["status"], row["pending_count"])
+        if group is None:
+            continue  # processed with nothing pending, or Not relevant: it has left the queue
+        b = blocked.get(row["id"])
+        changes.append(
+            QueueChange(
+                row["id"], row["title"], row["source"], row["status"], group, row["pending_count"],
+                b.blockers if b else [], b.ready if b else False,
+            )
+        )
+    # sorted() keeps the date order within a group, because Python's sort is stable.
+    changes = sorted(changes, key=lambda c: GROUP_ORDER[c.group])
+    return Queue(sum(c.pending_count for c in changes), changes)
+
+
+def _group(status: str, pending_count: int) -> QueueGroup | None:
+    if status in ("blocked", "failed"):
+        return "attention"
+    if status in ("received", "processing"):
+        return "processing"
+    if status == "processed" and pending_count > 0:
+        return "review"
+    return None
+
+
+# ---------------------------------------------------------------------------
+# A change and its proposals (U-5 to U-8)
+
+
+@dataclass(frozen=True)
+class ProposalView:
+    id: int
+    kind: str  # update, archive, new
+    status: str  # pending, accepted, rejected, outdated
+    article_id: str | None
+    article_title: str | None
+    reason: str
+    open_questions: list[str]
+    outdated: bool  # can't be accepted as is (M-14); shown before anyone clicks
+    waiting_changes: list[str]  # blocked changes that wait for this proposal (M-28)
+    diff: list[DiffLine]  # pending updates only
+    result: Content | None  # the article as it would go live; fills the editor. None for an archive
+    decided_by: str | None
+    decided_at: datetime | None
+    decision_reason: str | None
+
+
+@dataclass(frozen=True)
+class ChangePage:
+    id: str
+    source: str
+    published_at: datetime
+    title: str
+    change_type: str
+    plans_affected: list[str]
+    description: str
+    status: str
+    error_summary: str | None
+    waits_for: list[Blocker]
+    ready: bool
+    closed_by: str | None
+    closed_reason: str | None
+    proposals: list[ProposalView]
+
+
+def change_status(conn: psycopg.Connection[DictRow], change_id: str) -> str | None:
+    """A change's status, or None if there is no such change. To explain a refused retry or Not relevant."""
+    row = conn.execute("SELECT status FROM changes WHERE id = %s", (change_id,)).fetchone()
+    return row["status"] if row else None
+
+
+def change_page(conn: psycopg.Connection[DictRow], change_id: str) -> ChangePage | None:
+    change = conn.execute("SELECT * FROM changes WHERE id = %s", (change_id,)).fetchone()
+    if change is None:
+        return None
+    blocked = next((b for b in blocked_changes(conn) if b.change_id == change_id), None)
+    rows = conn.execute(
+        """
+        SELECT p.*, a.live_version, a.archived, v.title AS live_title
+        FROM proposals p
+        LEFT JOIN articles a ON a.id = p.article_id
+        LEFT JOIN article_versions v ON v.article_id = a.id AND v.version = a.live_version
+        WHERE p.change_id = %s
+        ORDER BY p.id
+        """,
+        (change_id,),
+    ).fetchall()
+    return ChangePage(
+        change["id"], change["source"], change["published_at"], change["title"], change["change_type"],
+        change["plans_affected"], change["description"], change["status"], change["error_summary"],
+        blocked.blockers if blocked else [], blocked.ready if blocked else False,
+        change["closed_by"], change["closed_reason"],
+        [_proposal_view(conn, row) for row in rows],
+    )
+
+
+def _proposal_view(conn: psycopg.Connection[DictRow], row: dict[str, Any]) -> ProposalView:
+    pending = row["status"] == "pending"
+    # A new article has no base to fall behind; an update or archive is outdated once the
+    # article moved past the version it was drafted on, or was archived (M-14).
+    outdated = row["status"] == "outdated" or (
+        pending and row["kind"] != "new" and (row["archived"] or row["live_version"] != row["base_version"])
+    )
+    result, diff = _result_and_diff(conn, row, pending)
+    title = row["live_title"] or (row["new_article"] or {}).get("title")
+    return ProposalView(
+        row["id"], row["kind"], row["status"], row["article_id"], title, row["reason"],
+        row["open_questions"] or [], outdated, changes_waiting_for(conn, row["id"]) if pending else [],
+        diff, result, row["decided_by"], row["decided_at"], row["decision_reason"],
+    )
+
+
+def _result_and_diff(conn: psycopg.Connection[DictRow], row: dict[str, Any], pending: bool) -> tuple[Content | None, list[DiffLine]]:
+    if row["kind"] == "new":
+        new = row["new_article"]
+        return Content(new["title"], new["category"], new["tags"], new["body"]), []
+    if row["kind"] != "update":
+        return None, []
+    base = conn.execute(
+        "SELECT title, category, tags, body FROM article_versions WHERE article_id = %s AND version = %s",
+        (row["article_id"], row["base_version"]),
+    ).fetchone()
+    if base is None:
+        return None, []
+    # The edits were checked against this exact version when the proposal was saved (T-3 step 6),
+    # so they apply cleanly; versions are never changed (M-17).
+    body = apply_edits(base["body"], [Edit(**e) for e in row["edits"]])
+    result = Content(base["title"], base["category"], base["tags"], body)
+    return result, diff_lines(base["body"], body) if pending else []
+
+
+# ---------------------------------------------------------------------------
+# The library and an article page (U-12, U-13, U-11)
+
+
+@dataclass(frozen=True)
+class ArticleRow:
+    id: str
+    title: str
+    category: str
+    tags: list[str]
+    archived: bool
+
+
+def article_list(conn: psycopg.Connection[DictRow], q: str | None = None, category: str | None = None) -> list[ArticleRow]:
+    """Every article's live version, archived ones last. `q` must match all its words, like a search box
+    (websearch_to_tsquery), unlike the write side's search, which ranks any shared word (core/search.py)."""
+    rows = conn.execute(
+        """
+        SELECT a.id, v.title, v.category, v.tags, a.archived
+        FROM articles a
+        JOIN article_versions v ON v.article_id = a.id AND v.version = a.live_version
+        WHERE (%(q)s::text IS NULL OR v.search_text @@ websearch_to_tsquery('english', %(q)s))
+          AND (%(category)s::text IS NULL OR v.category = %(category)s)
+        ORDER BY a.archived, v.title, a.id
+        """,
+        {"q": q or None, "category": category or None},
+    ).fetchall()
+    return [ArticleRow(r["id"], r["title"], r["category"], r["tags"], r["archived"]) for r in rows]
+
+
+@dataclass(frozen=True)
+class LastChange:
+    at: datetime
+    by: str
+    source: str  # seed, proposal, manual
+    proposal_id: int | None
+    change_id: str | None
+
+
+@dataclass(frozen=True)
+class PendingProposal:
+    id: int
+    change_id: str
+
+
+@dataclass(frozen=True)
+class ArticlePage:
+    id: str
+    title: str
+    category: str
+    tags: list[str]
+    body: str
+    version: int
+    archived: bool
+    last_change: LastChange
+    pending_proposal: PendingProposal | None  # locks Edit and Archive (M-24)
+
+
+def article_page(conn: psycopg.Connection[DictRow], article_id: str) -> ArticlePage | None:
+    row = conn.execute(
+        """
+        SELECT a.id, a.archived, v.version, v.title, v.category, v.tags, v.body,
+               v.created_at, v.created_by, v.source, v.proposal_id, p.change_id
+        FROM articles a
+        JOIN article_versions v ON v.article_id = a.id AND v.version = a.live_version
+        LEFT JOIN proposals p ON p.id = v.proposal_id
+        WHERE a.id = %s
+        """,
+        (article_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    pending = conn.execute(
+        "SELECT id, change_id FROM proposals WHERE article_id = %s AND status = 'pending' ORDER BY id LIMIT 1",
+        (article_id,),
+    ).fetchone()
+    return ArticlePage(
+        row["id"], row["title"], row["category"], row["tags"], row["body"], row["version"], row["archived"],
+        LastChange(row["created_at"], row["created_by"], row["source"], row["proposal_id"], row["change_id"]),
+        PendingProposal(pending["id"], pending["change_id"]) if pending else None,
+    )

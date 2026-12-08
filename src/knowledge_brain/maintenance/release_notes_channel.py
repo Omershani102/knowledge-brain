@@ -1,4 +1,4 @@
-"""The mock release-notes channel (maintenance/spec.md T-6, requirement M-2).
+"""The mock release-notes channel (src/knowledge_brain/maintenance/spec.md T-6, requirement M-2).
 
 The brief's changes come as a CSV file; a real channel posts them over time. This
 module plays the channel: it releases the changes one per interval, by publish date,

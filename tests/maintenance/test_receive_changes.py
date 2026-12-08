@@ -1,4 +1,4 @@
-"""Recording and claiming changes: maintenance/spec.md tests Recv-1 and Recv-2 (requirement M-3)."""
+"""Recording and claiming changes: src/knowledge_brain/maintenance/spec.md tests Recv-1 and Recv-2 (requirement M-3)."""
 
 import threading
 from datetime import UTC, datetime

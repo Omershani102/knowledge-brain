@@ -9,7 +9,7 @@ from psycopg.rows import DictRow
 
 from knowledge_brain.app.web_app import create_app
 
-ARTICLES_PATH = Path(__file__).parent.parent / "data" / "taskflow-kb-articles.json"
+ARTICLES_PATH = Path(__file__).parents[2] / "data" / "taskflow-kb-articles.json"
 
 
 def test_app_startup_loads_articles_and_health_reports_them(db: psycopg.Connection[DictRow], test_db_url: str) -> None:

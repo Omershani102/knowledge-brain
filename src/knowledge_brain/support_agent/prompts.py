@@ -1,4 +1,4 @@
-"""The prompts for the answer call (support_agent/spec.md T-3) and the rewrite call (T-0, at the end).
+"""The prompts for the answer call (src/knowledge_brain/support_agent/spec.md T-3) and the rewrite call (T-0, at the end).
 
 Built like the maintenance prompts (D-21), from sections in XML tags, each with one job:
 task -> <context> -> <answer_rules> -> <how_to_answer> -> <output_rules> -> <data_rules> -> <examples>.

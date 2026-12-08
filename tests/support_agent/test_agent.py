@@ -1,4 +1,4 @@
-"""Tests Ans-1 to Ans-16 from support_agent/spec.md. A fake model and a fake embedder, so free."""
+"""Tests Ans-1 to Ans-16 from src/knowledge_brain/support_agent/spec.md. A fake model and a fake embedder, so free."""
 
 from datetime import date
 

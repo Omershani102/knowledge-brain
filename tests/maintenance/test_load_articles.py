@@ -1,4 +1,4 @@
-"""Initial load: maintenance/spec.md tests Load-1 to Load-3 (requirement M-1)."""
+"""Initial load: src/knowledge_brain/maintenance/spec.md tests Load-1 to Load-3 (requirement M-1)."""
 
 from pathlib import Path
 
@@ -9,7 +9,7 @@ from psycopg.rows import DictRow
 
 from knowledge_brain.maintenance.load_articles import load_articles_if_empty
 
-ARTICLES_PATH = Path(__file__).parent.parent / "data" / "taskflow-kb-articles.json"
+ARTICLES_PATH = Path(__file__).parents[2] / "data" / "taskflow-kb-articles.json"
 
 
 def test_load_1_empty_database_gets_30_live_articles_at_version_1(db: psycopg.Connection[DictRow]) -> None:

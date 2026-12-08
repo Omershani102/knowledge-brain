@@ -1,4 +1,4 @@
-"""Recording and claiming product changes (maintenance/spec.md T-3 steps 1 and 2, M-3).
+"""Recording and claiming product changes (src/knowledge_brain/maintenance/spec.md T-3 steps 1 and 2, M-3).
 
 A change from the channel and a manual change have the same shape (M-4, D-6), so
 everything after recording treats them the same.

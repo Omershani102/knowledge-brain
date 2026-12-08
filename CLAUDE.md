@@ -42,12 +42,12 @@ Then measure, and log the decision.
 
 - **Code layout** (`src/knowledge_brain/`, D-28): `core/` (shared infrastructure and the live-articles contract), `maintenance/` (write side), `support_agent/` (read side), `app/` (web app and screens). `tests/test_boundaries.py` enforces who may import whom.
 
-- **Specs live in top-level topic folders,** apart from the code (moving them next to the code is logged as an improvement in `docs/design.md`). Progress per stage: `docs/work-plan.md`.
+- **Each topic's `spec.md` and short `CLAUDE.md` sit next to its code** (D-35), so the folder's `CLAUDE.md` loads when its code is edited. Progress per stage: `docs/work-plan.md`.
 - `docs/product-spec.md`: users, overview and entities, shared by all topics.
-- `maintenance/`: the write side. `spec.md` is approved (product, technical, tests) and built, stages 1 to 4. No folder `CLAUDE.md` yet.
-- `support_agent/`: the read side. `spec.md` is approved and built, stage 5.
-- `learning/`: rules learned from the reviewer's feedback (part D). Product spec approved; technical spec, tests and code not started (stage 6).
-- **Reviewer UI** (library, editor, review queue, rules list, gaps, ask screen): not started (stage 7). It gets its own top-level folder when its spec begins.
+- `src/knowledge_brain/maintenance/`: the write side. `spec.md` is approved (product, technical, tests) and built, stages 1 to 4.
+- `src/knowledge_brain/maintenance/learning/`: rules learned from the reviewer's feedback (part D). Product spec approved; technical spec, tests and code not started (stage 7, built after the UI works).
+- `src/knowledge_brain/support_agent/`: the read side. `spec.md` is approved and built, stage 5.
+- `src/knowledge_brain/app/`: the web app, its endpoints and the screens (review queue, change pages, library, editor, manual change form, gaps, ask conversation); the React front is in `web/`. Spec approved (U-1 to U-18, UT-1 to UT-10, D-32 to D-34) with its tests (UI-1 to UI-27, Loop-1); built and tested, Loop-1 included (stage 6, done 2026-12-08).
 
 ## Core rules (never broken)
 

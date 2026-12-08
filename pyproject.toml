@@ -24,4 +24,11 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "pytest>=9.2.0",
+    "pytest-playwright>=0.10.0",
 ]
+
+[tool.pytest.ini_options]
+# The browser test (Loop-1) is slow and needs Chromium and a built front: skipped by default,
+# run with `uv run pytest -m e2e`.
+markers = ["e2e: runs the app in a real browser (Playwright)"]
+addopts = "-m 'not e2e'"

@@ -2,7 +2,7 @@
 
 **Status:** 2026-12-08. Product spec: approved by the user, 2026-12-08 (question 4 of the maintenance spec, D-30). Technical spec, tests and code: not started.
 
-The order for this part: product spec → technical spec → tests → code, each approved before the next. The users, overview and entities are in `docs/product-spec.md`; read it first. Learning serves the write side: it changes how proposals are drafted, so read `maintenance/spec.md` (Find articles and propose, Review) too. Requirement IDs keep the `M-` prefix they were given in the maintenance spec, so earlier notes still match.
+The order for this part: product spec → technical spec → tests → code, each approved before the next. The users, overview and entities are in `docs/product-spec.md`; read it first. Learning serves the write side: it changes how proposals are drafted, so read `src/knowledge_brain/maintenance/spec.md` (Find articles and propose, Review) too. Requirement IDs keep the `M-` prefix they were given in the maintenance spec, so earlier notes still match.
 
 # Product spec
 

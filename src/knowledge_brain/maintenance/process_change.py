@@ -1,4 +1,4 @@
-"""Processing one change end to end (maintenance/spec.md T-3 steps 3 to 7, M-5, M-11).
+"""Processing one change end to end (src/knowledge_brain/maintenance/spec.md T-3 steps 3 to 7, M-5, M-11).
 
 search -> decide -> check for pending proposals -> draft each proposal -> save all of them together.
 
@@ -214,10 +214,18 @@ def mark_failed(database_url: str | None, change_id: str) -> None:
 
 
 def retry_change(database_url: str | None, embedder: Embedder, model: ModelClient, change_id: str) -> bool:
-    """'Retry' on a failed or blocked change: claim it back (one statement, like claim_change), then process.
+    """'Retry' on a failed or blocked change: claim it back, then process. Returns True if processed."""
+    if not claim_for_retry(database_url, change_id):
+        return False
+    return process_change(database_url, embedder, model, change_id)
+
+
+def claim_for_retry(database_url: str | None, change_id: str) -> bool:
+    """Set a failed or blocked change back to 'processing' in one statement (like claim_change).
 
     A blocked change is claimed only when none of its blocking proposals is still pending
-    (T-3 step 8); otherwise nothing changes and no model is called. Returns True if processed.
+    (T-3 step 8); otherwise nothing changes. Separate from processing so the screen's request
+    can answer at once whether it was claimed, and process in the background (D-34).
     """
     with connect(database_url) as conn, conn.transaction():
         row = conn.execute(
@@ -231,9 +239,7 @@ def retry_change(database_url: str | None, embedder: Embedder, model: ModelClien
             """,
             (change_id,),
         ).fetchone()
-    if row is None:
-        return False
-    return process_change(database_url, embedder, model, change_id)
+    return row is not None
 
 
 def mark_not_relevant(database_url: str | None, change_id: str, who: str, reason: str | None = None) -> bool:

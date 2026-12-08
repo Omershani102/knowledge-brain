@@ -1,4 +1,4 @@
-"""Searching for candidate articles: maintenance/spec.md test Prop-9 (M-25), plus each search method."""
+"""Searching for candidate articles: src/knowledge_brain/maintenance/spec.md test Prop-9 (M-25), plus each search method."""
 
 import psycopg
 import pytest

@@ -1,17 +1,17 @@
-"""The manual change form's backend: maintenance/spec.md tests Recv-4 and Recv-5 (requirement M-4)."""
+"""The manual change form's backend: src/knowledge_brain/maintenance/spec.md tests Recv-4 and Recv-5 (requirement M-4), at /api/changes (src/knowledge_brain/app/spec.md UT-2)."""
 
 from collections.abc import Iterator
 from pathlib import Path
 
 import psycopg
 import pytest
-from fake_services import FakeEmbedder
+from fake_services import FakeEmbedder, FakeModel
 from fastapi.testclient import TestClient
 from psycopg.rows import DictRow
 
 from knowledge_brain.app.web_app import create_app
 
-ARTICLES_PATH = Path(__file__).parent.parent / "data" / "taskflow-kb-articles.json"
+ARTICLES_PATH = Path(__file__).parents[2] / "data" / "taskflow-kb-articles.json"
 
 FORM = {
     "title": "Board export now includes comments",
@@ -23,7 +23,12 @@ FORM = {
 
 @pytest.fixture
 def client(db: psycopg.Connection[DictRow], test_db_url: str) -> Iterator[TestClient]:
-    app = create_app(database_url=test_db_url, embedder=FakeEmbedder(), articles_path=ARTICLES_PATH, listen_to_channel=False)
+    # The form is now processed right after it is sent (D-34); here the model fails on its
+    # first call, so processing ends at once as 'failed'. Processing itself is tested in UI-14.
+    app = create_app(
+        database_url=test_db_url, embedder=FakeEmbedder(), articles_path=ARTICLES_PATH,
+        listen_to_channel=False, model=FakeModel([], fail_on_call=1),
+    )
     with TestClient(app) as test_client:
         yield test_client
 
@@ -31,22 +36,21 @@ def client(db: psycopg.Connection[DictRow], test_db_url: str) -> Iterator[TestCl
 def test_recv_4_manual_change_is_recorded_as_man_001_with_the_time(
     client: TestClient, db: psycopg.Connection[DictRow]
 ) -> None:
-    response = client.post("/changes", json=FORM)
+    response = client.post("/api/changes", json=FORM)
 
     assert response.status_code == 201
     assert response.json()["id"] == "MAN-001"
     row = db.execute("SELECT * FROM changes WHERE id = 'MAN-001'").fetchone()
     assert row is not None
     assert row["source"] == "manual"
-    assert row["status"] == "received"  # waits for processing, like a change from the channel
     assert row["title"] == FORM["title"]
     assert row["plans_affected"] == ["Pro", "Enterprise"]
     assert row["published_at"] is not None
 
 
 def test_each_manual_change_gets_the_next_number(client: TestClient) -> None:
-    first = client.post("/changes", json=FORM).json()["id"]
-    second = client.post("/changes", json=FORM).json()["id"]
+    first = client.post("/api/changes", json=FORM).json()["id"]
+    second = client.post("/api/changes", json=FORM).json()["id"]
 
     assert (first, second) == ("MAN-001", "MAN-002")
 
@@ -57,7 +61,7 @@ def test_recv_5_form_missing_a_field_is_refused_and_nothing_is_recorded(
 ) -> None:
     form = {key: value for key, value in FORM.items() if key != missing}
 
-    response = client.post("/changes", json=form)
+    response = client.post("/api/changes", json=form)
 
     assert response.status_code == 422
     assert missing in str(response.json()["detail"])  # the message names the missing field
@@ -66,6 +70,6 @@ def test_recv_5_form_missing_a_field_is_refused_and_nothing_is_recorded(
 
 
 def test_empty_text_and_unknown_plan_are_refused(client: TestClient) -> None:
-    assert client.post("/changes", json={**FORM, "title": ""}).status_code == 422
-    assert client.post("/changes", json={**FORM, "plans_affected": []}).status_code == 422
-    assert client.post("/changes", json={**FORM, "plans_affected": ["Gold"]}).status_code == 422
+    assert client.post("/api/changes", json={**FORM, "title": ""}).status_code == 422
+    assert client.post("/api/changes", json={**FORM, "plans_affected": []}).status_code == 422
+    assert client.post("/api/changes", json={**FORM, "plans_affected": ["Gold"]}).status_code == 422
