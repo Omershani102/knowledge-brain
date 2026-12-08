@@ -1,4 +1,4 @@
-"""The package boundaries (D-28): which package may import which.
+"""The package boundaries: which package may import which.
 
 core imports nothing of ours; maintenance and support_agent import only core, never each
 other; app wires them together. Checked by reading every file's imports, so a line that

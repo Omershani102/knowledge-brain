@@ -1,5 +1,5 @@
 # Stage 1: build the screens (React) into plain files. Node is needed only here; it is not in the
-# final image, which takes just the built web/dist (D-33).
+# final image, which takes just the built web/dist.
 FROM node:22-slim AS web
 WORKDIR /web
 # The lock file first, in its own layer: a code change doesn't reinstall the packages.
@@ -27,4 +27,4 @@ RUN uv sync --frozen --no-dev
 # The built screens, where settings.web_dist_path ("web/dist") looks for them.
 COPY --from=web /web/dist ./web/dist
 
-CMD ["uv", "run", "--no-sync", "python", "-m", "knowledge_brain.app.main"]
+CMD ["uv", "run", "--no-sync", "python", "-m", "knowledge_brain.app.web_app"]

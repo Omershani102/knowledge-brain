@@ -1,21 +1,10 @@
 """The prompts for the answer call (src/knowledge_brain/support_agent/spec.md T-3) and the rewrite call (T-0, at the end).
 
-Built like the maintenance prompts (D-21), from sections in XML tags, each with one job:
-task -> <context> -> <answer_rules> -> <how_to_answer> -> <output_rules> -> <data_rules> -> <examples>.
-
-The system prompt is fixed text, the same on every call, so it can be cached later.
-The articles, the question and today's date go in the user message: the long articles
-first, the question and the request last.
-
-Why it is written this way:
-- every fact rests on a quote copied exactly, because code checks the quote really is in
-  the article (T-4); a fact the model can't quote is a fact it must not state;
-- quotes come first in the output, then the answer built on them, then the label;
-- "not covered" is a normal, correct outcome, said plainly, never a guess from general knowledge;
+Built like the maintenance prompts. Why it is written this way:
+- every fact rests on an exact quote, because code checks the quote is in the article (T-4);
+- "not covered" is a normal outcome, never a guess from general knowledge;
 - disagreeing articles are reported, not resolved: the model can't know which one is right;
-- a feature announced to retire on a future date still exists until then (today's date is given);
-- the examples are on an invented product, so the model can't copy answers into the real eval,
-  and one bad example shows the mistake to avoid: an answer from memory.
+- the examples use an invented product, so answers can't be copied into the real eval.
 """
 
 from datetime import date

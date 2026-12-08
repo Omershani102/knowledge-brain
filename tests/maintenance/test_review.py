@@ -9,6 +9,7 @@ from fake_services import FakeEmbedder
 from psycopg.rows import DictRow
 from psycopg.types.json import Jsonb
 
+from knowledge_brain.core.live_articles import get_article, list_gaps, record_gap, search_articles
 from knowledge_brain.maintenance.review import (
     ACCEPT_FAILED,
     ALREADY_DECIDED,
@@ -20,7 +21,6 @@ from knowledge_brain.maintenance.review import (
     edit_article,
     reject_proposal,
 )
-from knowledge_brain.core.live_articles import get_article, list_gaps, record_gap, search_articles
 
 OLD = "Standard gets 250 actions per month. Ask about the giraffe plan."
 EDITS = [{"find": "250", "replace": "1,000"}, {"find": "giraffe", "replace": "zebrafish"}]

@@ -12,24 +12,26 @@ from fake_services import FakeEmbedder, FakeModel
 from psycopg.rows import DictRow
 
 from knowledge_brain.core.db import connect
-from knowledge_brain.maintenance.decide import ArticleDecision, DecideAnswer
-from knowledge_brain.maintenance.draft import DraftEdits, Edit, NewArticleDraft
+from knowledge_brain.maintenance.changes import ProductChange, claim_change, record_change
 from knowledge_brain.maintenance.learning.lessons import (
     LESSON_FAILED,
+    LessonError,
+    WriteLessonAnswer,
     active_lessons,
+    check_lesson_answer,
     delete_lesson,
     learn,
     lessons_document,
     save_lesson,
 )
-from knowledge_brain.maintenance.learning.write_lesson import LessonError, WriteLessonAnswer, check_answer
-from knowledge_brain.maintenance.process_change import process_change
-from knowledge_brain.maintenance.prompts import (
+from knowledge_brain.maintenance.proposals.decide import ArticleDecision, DecideAnswer
+from knowledge_brain.maintenance.proposals.draft import DraftEdits, Edit, NewArticleDraft
+from knowledge_brain.maintenance.proposals.process import process_change
+from knowledge_brain.maintenance.proposals.prompts import (
     build_decide_system_prompt,
     build_draft_system_prompt,
     build_new_article_system_prompt,
 )
-from knowledge_brain.maintenance.receive_changes import ProductChange, claim_change, record_change
 from knowledge_brain.maintenance.review import reject_proposal
 
 TODAY = date(2026, 12, 7)
@@ -169,7 +171,7 @@ def test_les_7_a_lesson_written_on_edit_is_never_a_one_off(db: psycopg.Connectio
 )
 def test_les_8_answers_that_break_a_rule_are_refused(bad: WriteLessonAnswer) -> None:
     with pytest.raises(LessonError):
-        check_answer(bad, {1}, "reject")
+        check_lesson_answer(bad, {1}, "reject")
 
 
 def test_les_8_a_refused_answer_writes_nothing(db: psycopg.Connection[DictRow], test_db_url: str, proposal_id: int) -> None:
@@ -184,7 +186,7 @@ def test_les_8_a_refused_answer_writes_nothing(db: psycopg.Connection[DictRow], 
 
 
 def test_les_8_300_characters_are_allowed() -> None:
-    check_answer(answer("add", "x" * 300), set(), "reject")
+    check_lesson_answer(answer("add", "x" * 300), set(), "reject")
 
 
 def test_les_9_the_model_sees_only_active_lessons(db: psycopg.Connection[DictRow], test_db_url: str, proposal_id: int) -> None:

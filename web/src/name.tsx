@@ -6,8 +6,7 @@ const STORAGE_KEY = "kb.name";
 
 type NameState = { name: string; setName: (name: string) => void };
 
-// A context is a value every component below the provider can read, without passing it
-// down by hand: the menu writes the name, and every action button reads it.
+// The menu writes the name; every action button reads it.
 const NameContext = createContext<NameState>({ name: "", setName: () => {} });
 
 export function NameProvider({ children }: { children: ReactNode }) {

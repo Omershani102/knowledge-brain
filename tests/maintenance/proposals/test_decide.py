@@ -9,11 +9,11 @@ from datetime import UTC, date, datetime
 
 import pytest
 
-from knowledge_brain.maintenance.decide import ArticleDecision, DecideAnswer, DecisionError, decide
-from knowledge_brain.maintenance.find_candidates import Candidate
-from knowledge_brain.maintenance.prompts import DECIDE_OUTPUT_RULES, build_decide_system_prompt
-from knowledge_brain.maintenance.receive_changes import ProductChange
-from knowledge_brain.core.model_client import ModelError
+from knowledge_brain.core.models import ModelError
+from knowledge_brain.maintenance.changes import ProductChange
+from knowledge_brain.maintenance.proposals.candidates import Candidate
+from knowledge_brain.maintenance.proposals.decide import ArticleDecision, DecideAnswer, DecisionError, decide
+from knowledge_brain.maintenance.proposals.prompts import DECIDE_OUTPUT_RULES, build_decide_system_prompt
 from fake_services import FakeModel
 
 CHANGE = ProductChange(

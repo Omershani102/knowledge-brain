@@ -1,4 +1,4 @@
-// The gaps list (U-15): every question the agent declined, newest first. Read only (D-32).
+// The gaps list (U-15): every question the agent declined, newest first. Read only.
 import { api, type Gap } from "../api";
 import { useLoad } from "../load";
 

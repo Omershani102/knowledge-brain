@@ -7,7 +7,7 @@ import pytest
 from fake_services import FakeEmbedder
 from psycopg.rows import DictRow
 
-from knowledge_brain.maintenance.load_articles import load_articles_if_empty
+from knowledge_brain.maintenance.articles import load_articles_if_empty
 
 ARTICLES_PATH = Path(__file__).parents[2] / "data" / "taskflow-kb-articles.json"
 
@@ -37,7 +37,7 @@ def test_load_2_second_startup_does_not_duplicate(db: psycopg.Connection[DictRow
 
 def test_load_3_restart_keeps_an_edit(db: psycopg.Connection[DictRow]) -> None:
     load_articles_if_empty(db, FakeEmbedder(), ARTICLES_PATH)
-    # A stand-in for a manual edit (the real one is built in stage 4): version 2 goes live.
+    # A stand-in for a manual edit: version 2 goes live.
     db.execute(
         """
         INSERT INTO article_versions (article_id, version, title, category, tags, body, embedding, created_by, source)

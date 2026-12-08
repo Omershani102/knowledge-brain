@@ -11,7 +11,7 @@ services:
       # Named volume: the data survives `docker compose down` and container rebuilds.
       - db-data:/var/lib/postgresql/data
     healthcheck:
-      # Lets the app service (stage 1, piece 5) wait until Postgres accepts connections.
+      # Lets the app service wait until Postgres accepts connections.
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 2s
       timeout: 3s

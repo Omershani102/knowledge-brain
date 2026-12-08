@@ -1,15 +1,11 @@
 """Processing one change end to end (src/knowledge_brain/maintenance/spec.md T-3 steps 3 to 7, M-5, M-11).
 
-search -> decide -> check for pending proposals -> draft each proposal -> save all of them together.
+search -> decide -> check for pending proposals -> draft -> save.
 
-The model calls run outside any database transaction (they take seconds). Only the
-final save is a transaction: every proposal and the change's 'processed' status are
-written together, or nothing is. Any failure on the way leaves no proposals, sets the
-change to 'failed' with a fixed message, and can be retried (M-5).
-
-An article never has two pending proposals (M-26, D-23): if the change must update or
-archive an article that already waits for review, the whole change is 'blocked' instead,
-and is retried once those proposals are accepted or rejected.
+Model calls run outside any transaction; only the final save is one, so all proposals and the
+'processed' status are written together or not at all. A failure sets the change to 'failed',
+ready to retry (M-5). A change that would touch an article already waiting for review is
+'blocked' instead (M-26).
 """
 
 import logging
@@ -23,23 +19,17 @@ from psycopg.types.json import Jsonb
 
 from knowledge_brain.core.config import get_settings
 from knowledge_brain.core.db import connect
-from knowledge_brain.core.embedder import Embedder
-from knowledge_brain.maintenance.decide import DecideAnswer, DecisionError, decide
-from knowledge_brain.maintenance.draft import EditError, FormatError, draft_new_article, draft_update
-from knowledge_brain.maintenance.find_candidates import Candidate, find_candidates
+from knowledge_brain.core.models import Embedder, ModelClient, ModelError
+from knowledge_brain.maintenance.changes import ProductChange, claim_change
 from knowledge_brain.maintenance.learning.lessons import active_lessons, lessons_document
-from knowledge_brain.maintenance.receive_changes import ProductChange, claim_change
-from knowledge_brain.core.model_client import ModelClient, ModelError
+from knowledge_brain.maintenance.proposals.candidates import Candidate, find_candidates
+from knowledge_brain.maintenance.proposals.decide import DecideAnswer, DecisionError, decide
+from knowledge_brain.maintenance.proposals.draft import EditError, FormatError, draft_new_article, draft_update
 
 log = logging.getLogger("knowledge_brain.process")
 
 # What the reviewer sees. Fixed text: no model output, exception message or secret reaches the UI (Prop-10).
 FAILED_SUMMARY = "Proposal failed. Retry."
-
-# Our own errors carry messages we wrote, safe to log. Anything else is logged by type only,
-# since driver and SDK messages can carry hosts, URLs or keys.
-SAFE_TO_LOG = (DecisionError, EditError, FormatError, ModelError)
-
 
 class ChangeBlocked(Exception):
     """An article the change must touch already has a pending proposal from another change (M-26)."""
@@ -47,6 +37,18 @@ class ChangeBlocked(Exception):
     def __init__(self, proposal_ids: list[int]) -> None:
         super().__init__(f"blocked by proposals {proposal_ids}")
         self.proposal_ids = proposal_ids
+
+
+class StaleArticle(Exception):
+    """An article changed (manual edit or archive) while the change was being drafted (Prop-13)."""
+
+    def __init__(self) -> None:
+        super().__init__("an article changed while drafting")
+
+
+# Our own errors carry messages we wrote, safe to log. Anything else is logged by type only,
+# since driver and SDK messages can carry hosts, URLs or keys.
+SAFE_TO_LOG = (DecisionError, EditError, FormatError, ModelError, StaleArticle)
 
 
 @dataclass(frozen=True)
@@ -125,7 +127,7 @@ def draft_proposals(
     for decision in answer.decisions:
         article = by_id[decision.article_id]
         if decision.action == "update":
-            # D-22: the draft sees what the decide step found.
+            # The draft sees what the decide step found (T-3 step 5).
             draft = draft_update(model, change, article, today, decision, lessons=lessons)
             proposals.append(
                 Proposal("update", article.article_id, article.version, draft.reason, edits=[e.model_dump() for e in draft.edits])
@@ -153,15 +155,21 @@ def save_proposals(conn: psycopg.Connection[DictRow], change_id: str, proposals:
     """All proposals and the 'processed' status in one transaction (T-3 step 7).
 
     Raises ChangeBlocked, saving nothing, if a pending proposal appeared on one of the
-    articles while the model was drafting.
+    articles while the model was drafting. Raises StaleArticle, saving nothing, if a manual
+    edit or archive happened meanwhile: the drafts were written against the old text.
     """
     touched = sorted({p.article_id for p in proposals if p.article_id is not None})
     with conn.transaction():
-        # Lock the articles first: another change saving on the same article waits here,
-        # and the check below then sees its proposal.
-        conn.execute("SELECT id FROM articles WHERE id = ANY(%s) ORDER BY id FOR UPDATE", (touched,))
+        # Lock the articles first: another change, edit or archive on the same article waits
+        # here, and the checks below see what it wrote.
+        locked = conn.execute(
+            "SELECT id, live_version, archived FROM articles WHERE id = ANY(%s) ORDER BY id FOR UPDATE", (touched,)
+        ).fetchall()
         if blockers := blocking_proposals(conn, change_id, touched):
             raise ChangeBlocked(blockers)
+        drafted_on = {p.article_id: p.base_version for p in proposals if p.article_id is not None}
+        if any(row["archived"] or row["live_version"] != drafted_on[row["id"]] for row in locked):
+            raise StaleArticle()
         for p in proposals:
             conn.execute(
                 """
@@ -217,19 +225,20 @@ def mark_failed(database_url: str | None, change_id: str) -> None:
         )
 
 
-def retry_change(database_url: str | None, embedder: Embedder, model: ModelClient, change_id: str) -> bool:
-    """'Retry' on a failed or blocked change: claim it back, then process. Returns True if processed."""
-    if not claim_for_retry(database_url, change_id):
-        return False
-    return process_change(database_url, embedder, model, change_id)
+def fail_interrupted_changes(database_url: str | None) -> int:
+    """On startup, before anything is claimed: a change left in 'processing' by a stopped app becomes 'failed'."""
+    with connect(database_url) as conn, conn.transaction():
+        cursor = conn.execute(
+            "UPDATE changes SET status = 'failed', error_summary = %s WHERE status = 'processing'", (FAILED_SUMMARY,)
+        )
+        return cursor.rowcount
 
 
 def claim_for_retry(database_url: str | None, change_id: str) -> bool:
-    """Set a failed or blocked change back to 'processing' in one statement (like claim_change).
+    """Set a failed or blocked change back to 'processing' in one statement.
 
-    A blocked change is claimed only when none of its blocking proposals is still pending
-    (T-3 step 8); otherwise nothing changes. Separate from processing so the screen's request
-    can answer at once whether it was claimed, and process in the background (D-34).
+    A blocked change is claimed only once none of its blockers is pending. Separate from
+    processing, so the request answers at once and the processing runs in the background.
     """
     with connect(database_url) as conn, conn.transaction():
         row = conn.execute(
@@ -259,51 +268,6 @@ def mark_not_relevant(database_url: str | None, change_id: str, who: str, reason
             (who, reason, change_id),
         ).fetchone()
     return row is not None
-
-
-@dataclass(frozen=True)
-class Blocker:
-    proposal_id: int
-    article_id: str | None
-    change_id: str
-    status: str  # 'pending' while it still blocks
-
-
-@dataclass(frozen=True)
-class BlockedChange:
-    change_id: str
-    title: str
-    blockers: list[Blocker]
-
-    @property
-    def ready(self) -> bool:
-        """No blocker is still pending: show "no longer blocked", with Retry or Not relevant (M-28)."""
-        return all(b.status != "pending" for b in self.blockers)
-
-
-def blocked_changes(conn: psycopg.Connection[DictRow]) -> list[BlockedChange]:
-    """Every blocked change and what blocks it, oldest first (M-28). For the review queue."""
-    changes = conn.execute(
-        "SELECT id, title, blocked_by FROM changes WHERE status = 'blocked' ORDER BY published_at"
-    ).fetchall()
-    result: list[BlockedChange] = []
-    for change in changes:
-        rows = conn.execute(
-            "SELECT id, article_id, change_id, status FROM proposals WHERE id = ANY(%s) ORDER BY id",
-            (change["blocked_by"] or [],),
-        ).fetchall()
-        blockers = [Blocker(r["id"], r["article_id"], r["change_id"], r["status"]) for r in rows]
-        result.append(BlockedChange(change["id"], change["title"], blockers))
-    return result
-
-
-def changes_waiting_for(conn: psycopg.Connection[DictRow], proposal_id: int) -> list[str]:
-    """The blocked changes this proposal blocks, so its screen can say "1 change waits for this" (M-28)."""
-    rows = conn.execute(
-        "SELECT id FROM changes WHERE status = 'blocked' AND %s = ANY(blocked_by) ORDER BY published_at",
-        (proposal_id,),
-    ).fetchall()
-    return [row["id"] for row in rows]
 
 
 def process_received_changes(database_url: str | None, embedder: Embedder, model: ModelClient) -> list[str]:

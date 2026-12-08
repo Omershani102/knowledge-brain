@@ -1,4 +1,4 @@
-"""Loop-1: the whole loop through the screens, in a real browser (app/spec.md, stage 6 "done when").
+"""Loop-1: the whole loop through the screens, in a real browser (app/spec.md Loop-1).
 
 A change is sent on the New change screen, its proposal appears in the queue, the reviewer
 accepts it, and the ask screen answers from the new version. The app runs for real (uvicorn on
@@ -97,5 +97,6 @@ def test_loop_1_a_change_goes_from_the_form_to_an_answer(page: Page, app_url: st
 
     # 5. Follow the citation; the article page shows the new text and version 2 (U-13).
     page.get_by_role("link", name="kb-001: Automation limits").click()
-    expect(page.get_by_text("Version 2")).to_be_visible()
+    # The header line, not the "Version 2" link in the version list below it.
+    expect(page.locator("p.muted", has_text="Version 2 ·")).to_be_visible()
     expect(page.locator(".markdown")).to_contain_text("1,000 actions per month")

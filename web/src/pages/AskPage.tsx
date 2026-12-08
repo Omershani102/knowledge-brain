@@ -1,5 +1,5 @@
 // The ask screen (U-16): a conversation with the support agent. The screen keeps the conversation and
-// sends it with every question; the server keeps nothing (D-31). It lives while the page is open.
+// sends it with every question; the server keeps nothing. It lives while the page is open.
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Markdown from "react-markdown";
 import { Link } from "react-router-dom";
@@ -15,8 +15,7 @@ export default function AskPage() {
   const bottom = useRef<HTMLDivElement>(null);
   const waiting = exchanges.length > 0 && exchanges[exchanges.length - 1].reply === null;
 
-  // Keep the newest message in view, as a chat does. A block body on purpose: whatever an effect
-  // returns, React calls as its cleanup, and newer browsers return a promise from scrollIntoView.
+  // Keep the newest message in view. A block body, so scrollIntoView's return isn't taken as a cleanup.
   useEffect(() => {
     bottom.current?.scrollIntoView({ behavior: "smooth" });
   }, [exchanges]);
@@ -32,7 +31,6 @@ export default function AskPage() {
     setTyped("");
     setExchanges([...exchanges, { asked: question, reply: null }]);
     const reply = await api.ask(question, history);
-    // The functional form updates from the latest list, not the one captured when ask() started.
     setExchanges((current) => current.map((e, i) => (i === current.length - 1 ? { ...e, reply } : e)));
   }
 

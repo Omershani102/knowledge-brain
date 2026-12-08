@@ -6,14 +6,12 @@ from typing import Any
 
 import psycopg
 from fake_services import FakeModel
-from fastapi.testclient import TestClient
 from psycopg.rows import DictRow
 
 # Fixtures and helpers shared with the other endpoint tests; pytest finds the fixtures by name.
 from test_ui_api import EDITED, AppFactory, add_change, add_proposal, articles_file, make_client, one  # noqa: F401
 
-from knowledge_brain.maintenance.learning.lessons import LESSON_FAILED
-from knowledge_brain.maintenance.learning.write_lesson import WriteLessonAnswer
+from knowledge_brain.maintenance.learning.lessons import LESSON_FAILED, WriteLessonAnswer
 
 LESSON = "When a plan limit changes, update the number in the article. Don't propose archiving it."
 

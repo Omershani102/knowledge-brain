@@ -17,3 +17,9 @@ web/dist/
 
 # Our working notes (specs, design log, plan): kept local, not submitted
 docs/
+
+# Evals: only the 15 support questions and their script are submitted; the rest stay local
+evals/*
+!evals/support_questions.json
+!evals/answer_check.py
+!evals/common.py

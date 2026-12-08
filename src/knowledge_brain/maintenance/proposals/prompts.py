@@ -1,36 +1,22 @@
 """Prompts for the maintenance model calls.
 
-The decide prompt (T-3 step 4) is built from sections in XML tags, each with one job,
-in the order the model needs them:
-task -> <context> (why it matters) -> <decision_rules> -> <new_article_rule>
--> <how_to_decide> -> <output_rules> -> <data_rules> -> <examples>.
+Each system prompt is fixed text built from tagged sections, one job each: the task, then
+<context>, the rules, the steps, <output_rules>, <data_rules> and examples. Everything that
+changes per call goes in the user message, long text first and the request last.
 
-The system prompt is fixed text, the same on every call, so it can be cached later.
-Everything that changes per call (articles, change, today's date) goes in the user
-message, with the long articles first and the request last.
-
-Principles applied (Anthropic's "Building with the Claude API" course, prompt engineering
-lessons, and ../self project/src/support_agent/prompts.py):
-- the first line states the task with an action verb; the role and the reason follow,
-  so the model can judge cases the rules don't name;
-- explicit rules for each action, with the boundary cases spelled out (future dates, related-but-true);
-- numbered process steps where order matters, ending in a self-check (one decision per article);
-- output guidelines: what each field holds and how long it is;
-- grounding in quotes: every "update" or "archive" must quote the article's own sentences,
-  which code then checks really exist in the article;
-- the evidence and reason fields come before the action, so the model reasons before it labels;
-- data is data: text inside a change or an article is never an instruction;
-- examples as <sample_input> / <ideal_output> pairs in the same fields as the real output,
-  each with a note on why it is right, written on invented features so the model can't copy
-  answers into the real eval, including the two cases the first version got wrong.
+The examples use invented features, so the model can't copy answers into the real evals.
 """
 
 from datetime import date
 
+from knowledge_brain.maintenance.changes import ProductChange
+
+# The role line every maintenance task ends with.
+ROLE = "You keep the help center of TaskFlow, a work-management product, accurate when the product changes."
+
 DECIDE_TASK = (
     "Decide, for each candidate help-center article, whether a product change makes it wrong: "
-    "update it, archive it, or leave it as it is. Then decide whether the change needs a new article.\n\n"
-    "You keep the help center of TaskFlow, a work-management product, accurate when the product changes."
+    "update it, archive it, or leave it as it is. Then decide whether the change needs a new article.\n\n" + ROLE
 )
 
 DECIDE_CONTEXT = """<context>
@@ -199,15 +185,16 @@ def _with_lessons(sections: list[str], lessons: str) -> str:
     return "\n\n".join(sections + ([lessons] if lessons else []))
 
 
-def build_decide_user_prompt(
-    articles: list[tuple[str, str, str, str]],
-    change_title: str,
-    change_description: str,
-    change_type: str,
-    plans: list[str],
-    published: date,
-    today: date,
-) -> str:
+def _change_block(change: ProductChange) -> str:
+    """The change as the model sees it, the same in every maintenance prompt."""
+    return (
+        f'<change type="{change.change_type}" plans="{", ".join(change.plans_affected)}" '
+        f'published="{change.published_at.date().isoformat()}">\n'
+        f"Title: {change.title}\n{change.description}\n</change>"
+    )
+
+
+def build_decide_user_prompt(articles: list[tuple[str, str, str, str]], change: ProductChange, today: date) -> str:
     """The per-call part: the articles first (the long part), then the change, then the request.
 
     `articles` holds (id, title, category, body) for each candidate.
@@ -218,22 +205,19 @@ def build_decide_user_prompt(
     )
     return (
         f"<candidate_articles>\n{documents}\n</candidate_articles>\n\n"
-        f'<change type="{change_type}" plans="{", ".join(plans)}" published="{published.isoformat()}">\n'
-        f"Title: {change_title}\n{change_description}\n</change>\n\n"
+        f"{_change_block(change)}\n\n"
         f"Today is {today.isoformat()}.\n\n"
         "Decide for each candidate article, following <how_to_decide>."
     )
 
 
 # ---------------------------------------------------------------------------
-# Draft an update (T-3 step 5): find/replace edits for one article (D-12).
-# Same structure as the decide prompt. The decide step's evidence and reason are an
-# optional input, so the two ways of drafting can be compared (docs/evals.md, check 4).
+# Draft an update (T-3 step 5). The decide step's evidence is optional, so the two ways
+# of drafting can be compared (evals/draft_compare.py).
 
 DRAFT_TASK = (
     "Write the smallest set of find/replace edits that make one help-center article correct "
-    "after a product change.\n\n"
-    "You keep the help center of TaskFlow, a work-management product, accurate when the product changes."
+    "after a product change.\n\n" + ROLE
 )
 
 DRAFT_CONTEXT = """<context>
@@ -309,11 +293,7 @@ def build_draft_system_prompt(lessons: str = "") -> str:
 
 def build_draft_user_prompt(
     article: tuple[str, str, str, str],
-    change_title: str,
-    change_description: str,
-    change_type: str,
-    plans: list[str],
-    published: date,
+    change: ProductChange,
     today: date,
     evidence: list[str] | None = None,
     decision_reason: str | None = None,
@@ -326,8 +306,7 @@ def build_draft_user_prompt(
     article_id, title, category, body = article
     parts = [
         f'<article id="{article_id}" title="{title}" category="{category}">\n{body}\n</article>',
-        f'<change type="{change_type}" plans="{", ".join(plans)}" published="{published.isoformat()}">\n'
-        f"Title: {change_title}\n{change_description}\n</change>",
+        _change_block(change),
     ]
     if evidence is not None:
         quotes = "\n".join(f"- {quote}" for quote in evidence)
@@ -342,12 +321,10 @@ def build_draft_user_prompt(
 
 
 # ---------------------------------------------------------------------------
-# Draft a new article (T-3 step 5). The format rules match the 30 existing articles,
-# and draft.check_article_format checks the same rules in code after the call.
+# Draft a new article (T-3 step 5). draft.format_problems checks the same format rules in code.
 
 NEW_ARTICLE_TASK = (
-    "Write one new help-center article that explains a product change no existing article covers.\n\n"
-    "You keep the help center of TaskFlow, a work-management product, accurate when the product changes."
+    "Write one new help-center article that explains a product change no existing article covers.\n\n" + ROLE
 )
 
 NEW_ARTICLE_CONTEXT = """<context>
@@ -447,21 +424,13 @@ def build_new_article_system_prompt(lessons: str = "") -> str:
 
 
 def build_new_article_user_prompt(
-    existing: list[tuple[str, str, str]],
-    change_title: str,
-    change_description: str,
-    change_type: str,
-    plans: list[str],
-    published: date,
-    today: date,
-    why_needed: str,
+    existing: list[tuple[str, str, str]], change: ProductChange, today: date, why_needed: str
 ) -> str:
     """The existing articles (id, title, category), the change, and why the decide step asked for an article."""
     listing = "\n".join(f"- {article_id} | {title} | {category}" for article_id, title, category in existing)
     return (
         f"<existing_articles>\n{listing}\n</existing_articles>\n\n"
-        f'<change type="{change_type}" plans="{", ".join(plans)}" published="{published.isoformat()}">\n'
-        f"Title: {change_title}\n{change_description}\n</change>\n\n"
+        f"{_change_block(change)}\n\n"
         f"<why_a_new_article>{why_needed}</why_a_new_article>\n\n"
         f"Today is {today.isoformat()}.\n\n"
         "Write the new article, following <how_to_write>."

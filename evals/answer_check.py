@@ -7,6 +7,9 @@ code; a person reads every failure before it is counted (root CLAUDE.md):
   at least one cited article is in answer_in, and every need_all article is cited;
 - every shown answer has passed the quote check by construction (agent.verify).
 
+A changed question has two expectations: `before` while a live article still has the old text
+(`before_while`), and the top-level one once its change is accepted. So the same 15 questions
+pass on a fresh install and after every change is accepted, and the report says which was used.
 Prints the live version of each expected article, so a run on another knowledge-base state
 is visible. Gaps the run records are deleted at the end, so the team's gap list isn't filled
 with eval questions. Costs money: about 15 to 30 Haiku calls. Ask first.
@@ -15,15 +18,16 @@ with eval questions. Costs money: about 15 to 30 Haiku calls. Ask first.
 
 import json
 import re
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from knowledge_brain.core.config import get_settings
 from knowledge_brain.core.db import connect
-from knowledge_brain.core.embedder import build_embedder
-from knowledge_brain.core.model_client import build_model_client
+from knowledge_brain.core.models import build_embedder, build_model_client
 from knowledge_brain.support_agent.agent import Reply, answer_question
+
+from common import write_report
 
 EVALS = Path(__file__).parent
 STEP = "eval_answer"
@@ -36,12 +40,15 @@ def main() -> None:
     started = datetime.now(UTC)
     lines = ["Answer check: the support agent on the 15 questions", ""]
     passed = 0
+    with connect(url) as conn:
+        live_text = "\n".join(r["body"] for r in conn.execute("SELECT body FROM live_articles"))
 
     for q in questions:
-        reply = answer_question(url, embedder, model, q["question"], date.today(), step_prefix=STEP)
-        problems = grade(q, reply)
+        expected, state = expectation(q, live_text)
+        reply = answer_question(url, embedder, model, q["question"], datetime.now(UTC).date(), step_prefix=STEP)
+        problems = grade(expected, reply)
         passed += not problems
-        lines.append(f"== {q['id']} ({q['kind']}) {'PASS' if not problems else 'FAIL'}: {q['question']}")
+        lines.append(f"== {q['id']} ({q['kind']}{state}) {'PASS' if not problems else 'FAIL'}: {q['question']}")
         lines.append(f"   reply: {reply.kind}" + (f" ({reply.gap_reason})" if reply.gap_reason else ""))
         if reply.kind == "answered":
             lines.append(f"   answer: {reply.text}")
@@ -68,8 +75,16 @@ def main() -> None:
     lines.append("live versions: " + ", ".join(f"{v['id']} v{v['version']}" for v in versions))
     report = "\n".join(lines)
     print(report)
-    (EVALS / "results").mkdir(exist_ok=True)
-    (EVALS / "results" / "answer_check.txt").write_text(report + "\n", encoding="utf-8")
+    write_report("answer_check.txt", report)
+
+
+def expectation(q: dict[str, Any], live_text: str) -> tuple[dict[str, Any], str]:
+    """The expectation for the knowledge base as it is now: `before` while the old text is still live."""
+    if "before_while" not in q:
+        return q, ""
+    if re.search(q["before_while"], live_text):
+        return {**q, **q["before"]}, ", before its change"
+    return q, ", after its change"
 
 
 def grade(q: dict[str, Any], reply: Reply) -> list[str]:
@@ -77,6 +92,8 @@ def grade(q: dict[str, Any], reply: Reply) -> list[str]:
     expected = q["outcome"]
     if reply.kind == "failed":
         return ["the call failed"]
+    if expected == "answered_or_declined" and reply.kind == "declined":
+        return []
     if expected == "declined":
         return [] if reply.kind == "declined" else ["answered a question the articles don't cover"]
     if reply.kind != "answered":

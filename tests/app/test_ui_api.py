@@ -3,7 +3,7 @@
 FastAPI's TestClient, a fake model and a fake embedder, the real test database. Three small
 articles instead of the 30, so the fake model's answers can name every search candidate.
 TestClient runs background tasks before it returns, so processing in the background
-(D-34) is finished by the time a test looks.
+(UT-6) is finished by the time a test looks.
 """
 
 import json
@@ -20,10 +20,10 @@ from psycopg.rows import DictRow
 from psycopg.types.json import Jsonb
 
 from knowledge_brain.app.web_app import create_app
-from knowledge_brain.core.embedder import InputType
 from knowledge_brain.core.live_articles import record_gap, search_articles
-from knowledge_brain.maintenance.decide import ArticleDecision, DecideAnswer
-from knowledge_brain.maintenance.draft import DraftEdits, Edit
+from knowledge_brain.core.models import InputType
+from knowledge_brain.maintenance.proposals.decide import ArticleDecision, DecideAnswer
+from knowledge_brain.maintenance.proposals.draft import DraftEdits, Edit
 from knowledge_brain.maintenance.review import ACCEPT_FAILED, LOCKED, OUTDATED
 from knowledge_brain.maintenance.screens import Segment, diff_lines
 from knowledge_brain.support_agent.agent import FAILED, AnswerDraft, Citation, StandaloneQuestion
@@ -409,8 +409,8 @@ def test_ui_18_an_article_page_shows_its_version_last_change_and_lock(
 
     accepted = client.get("/api/articles/kb-001").json()
     assert accepted["version"] == 2
-    assert {k: accepted["last_change"][k] for k in ("by", "source", "proposal_id", "change_id")} == {
-        "by": "dana", "source": "proposal", "proposal_id": queue_setup["first"], "change_id": "CHG-A",
+    assert {k: accepted["last_change"][k] for k in ("created_by", "source", "proposal_id", "change_id")} == {
+        "created_by": "dana", "source": "proposal", "proposal_id": queue_setup["first"], "change_id": "CHG-A",
     }
     assert accepted["pending_proposal"] is None
     assert client.get("/api/articles/kb-002").json()["pending_proposal"] == {"id": queue_setup["second"], "change_id": "CHG-A"}

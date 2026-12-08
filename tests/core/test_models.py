@@ -1,4 +1,4 @@
-"""The Voyage embedder logs every call, success or failure, without leaking keys."""
+"""Every model call is logged, success or failure, and a failure stores the error type only."""
 
 from types import SimpleNamespace
 from typing import Any
@@ -7,8 +7,7 @@ import psycopg
 import pytest
 from psycopg.rows import DictRow
 
-from knowledge_brain.core.call_log import CallLog
-from knowledge_brain.core.embedder import VoyageEmbedder
+from knowledge_brain.core.models import CallLog, ClaudeClient, ModelError, VoyageEmbedder
 
 
 class StubVoyageClient:
@@ -47,4 +46,24 @@ def test_failed_call_is_logged_and_raised(db: psycopg.Connection[DictRow], test_
     row = db.execute("SELECT * FROM model_calls").fetchone()
     assert row is not None
     assert row["ok"] is False
-    assert "voyage is down" in row["error"]
+    assert row["error"] == "ConnectionError"  # the type only: SDK messages can carry URLs
+
+
+class FailingAnthropic:
+    """Stands in for anthropic.Anthropic: messages.parse raises, as on a network error."""
+
+    def __init__(self) -> None:
+        self.messages = self
+
+    def parse(self, **kwargs: Any) -> None:
+        raise RuntimeError("https://api.example.com/v1?key=not-for-the-log")
+
+
+def test_a_failed_claude_call_is_logged_by_type_only(db: psycopg.Connection[DictRow], test_db_url: str) -> None:
+    client = ClaudeClient(FailingAnthropic(), CallLog(test_db_url), "claude-haiku-5-5")  # type: ignore[arg-type]
+
+    with pytest.raises(ModelError):
+        client.ask(step="decide", system="s", prompt="p", output_type=ModelError)  # type: ignore[arg-type]
+
+    row = db.execute("SELECT ok, error FROM model_calls").fetchone()
+    assert row == {"ok": False, "error": "RuntimeError"}

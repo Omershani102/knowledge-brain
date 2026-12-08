@@ -1,6 +1,6 @@
 """Finding the articles a change may affect (src/knowledge_brain/maintenance/spec.md T-2, M-6, M-25).
 
-Search (core/search.py) only narrows the articles to the top K candidates; a model decides
+Search (core/live_articles.py) only narrows the articles to the top K candidates; a model decides
 on each later (T-3 step 4).
 """
 
@@ -9,8 +9,8 @@ from dataclasses import dataclass
 import psycopg
 from psycopg.rows import DictRow
 
-from knowledge_brain.core.embedder import Embedder
-from knowledge_brain.core.search import SearchMethod, search
+from knowledge_brain.core.live_articles import SearchMethod, search
+from knowledge_brain.core.models import Embedder
 
 
 @dataclass(frozen=True)

@@ -1,28 +1,25 @@
 """Drafting proposals: edits for an article to update, or a whole new article (T-3 steps 5 and 6, T-4).
 
-One model call per article: it returns find/replace edits (D-12), never a rewritten body.
-Code then checks every edit can be applied unambiguously (step 6): each find appears
-exactly once in the article, and no two edits touch the same text. Applying the edits
-changes only the found text; every other character stays identical, so the reviewer's
-diff shows exactly what changes.
+The model returns find/replace edits, never a rewritten body. Code checks each find appears
+exactly once and no two edits overlap, so the reviewer's diff shows exactly what changes.
 """
 
 import re
 from datetime import date
-from typing import Literal
 
 from pydantic import BaseModel
 
-from knowledge_brain.maintenance.decide import ArticleDecision
-from knowledge_brain.maintenance.find_candidates import Candidate
-from knowledge_brain.maintenance.prompts import (
+from knowledge_brain.core.models import ModelClient
+from knowledge_brain.maintenance.articles import Category
+from knowledge_brain.maintenance.changes import ProductChange
+from knowledge_brain.maintenance.proposals.candidates import Candidate
+from knowledge_brain.maintenance.proposals.decide import ArticleDecision
+from knowledge_brain.maintenance.proposals.prompts import (
     build_draft_system_prompt,
     build_draft_user_prompt,
     build_new_article_system_prompt,
     build_new_article_user_prompt,
 )
-from knowledge_brain.maintenance.receive_changes import ProductChange
-from knowledge_brain.core.model_client import ModelClient
 
 
 class Edit(BaseModel):
@@ -54,11 +51,7 @@ def draft_update(
     """
     prompt = build_draft_user_prompt(
         (article.article_id, article.title, article.category, article.body),
-        change.title,
-        change.description,
-        change.change_type,
-        list(change.plans_affected),
-        change.published_at.date(),
+        change,
         today,
         evidence=decision.evidence if decision else None,
         decision_reason=decision.reason if decision else None,
@@ -109,11 +102,7 @@ def apply_edits(body: str, edits: list[Edit]) -> str:
 
 
 # ---------------------------------------------------------------------------
-# A new article. The model is told the format (prompts.NEW_ARTICLE_FORMAT) and shown an
-# example; code then checks the same rules, because "looks like the other articles" is
-# something code can decide. The 30 seed articles all pass these checks (tested).
-
-Category = Literal["Boards", "Views", "Automations", "Integrations", "Plans & Billing"]
+# A new article. Code checks the format rules the prompt states; all 30 seed articles pass them (tested).
 
 TITLE_CHARS = (3, 80)
 TAG_COUNT = (3, 6)
@@ -149,16 +138,7 @@ def draft_new_article(
 
     `existing` holds (id, title, category) of the live articles, for style and to avoid repeats.
     """
-    prompt = build_new_article_user_prompt(
-        existing,
-        change.title,
-        change.description,
-        change.change_type,
-        list(change.plans_affected),
-        change.published_at.date(),
-        today,
-        why_needed,
-    )
+    prompt = build_new_article_user_prompt(existing, change, today, why_needed)
     draft = model.ask(
         step=step,
         system=build_new_article_system_prompt(lessons),

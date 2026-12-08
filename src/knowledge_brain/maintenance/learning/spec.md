@@ -1,8 +1,6 @@
 # Learning spec: lessons from the reviewer's feedback
 
-**Status:** 2026-12-08. Product spec: rewritten for lessons (D-38); approved by the user 2026-12-08. It replaces the rules design (M-30 to M-35, D-30). Technical spec: approved by the user 2026-12-08 (LT-1 to LT-7). Tests: approved 2026-12-08 (Les-1 to Les-21). Code: built 2026-12-08; Les-1 to Les-18 pass, Les-20 checked in the browser, Les-21 run with the real model (results in `docs/design.md`, D-38).
-
-The order for this part: product spec → technical spec → tests → code, each approved before the next. The users, overview and entities are in `docs/product-spec.md`; read it first. Learning serves the write side: it changes how proposals are drafted, so read `src/knowledge_brain/maintenance/spec.md` (Find articles and propose, Review) too. Requirement IDs keep the `M-` prefix of the maintenance spec.
+Learning serves the write side: it changes how proposals are drafted. The users, the overview and the entities are in the main spec, `src/knowledge_brain/spec.md`; the proposals it shapes are in `src/knowledge_brain/maintenance/spec.md` (Find articles and propose, Review). Requirement IDs keep the `M-` prefix of the maintenance spec.
 
 # Product spec
 
@@ -19,7 +17,7 @@ How past rejects and edits improve future proposals (part D of the brief). It wo
 - **M-19:** Past accepts, rejects (with their reasons) and edits are used to improve future proposals.
 - **M-20:** The improvement can be shown: reject a kind of proposal, then a similar change produces a better proposal.
 
-How (D-38):
+How:
 - **M-36: Where a lesson comes from.** A reject keeps its one optional reason field; the reason is what a lesson is learned from, with nothing more to fill in. Edit-and-accept gets an optional lesson field. An empty reason or lesson field means nothing to learn.
 - **M-37: Not every reject teaches.** The model judges whether a reason is a lesson for future proposals or a one-off about this proposal (a wrong number in this draft, "no longer relevant", "already fixed by hand"). A one-off yields no lesson. A lesson the reviewer wrote in the edit field is always meant as a lesson, so it is never judged a one-off.
 - **M-38: One clear lesson.** The model rewrites the reason or lesson as one short, general instruction for future proposals, in the form "When ..., do ...", at most 300 characters.
@@ -33,8 +31,6 @@ How (D-38):
 - **M-42: The reviewer is told.** When a lesson is added or replaces another, the reviewer sees a short notice with the lesson's text ("Lesson 7 added", "Lesson 7 added, replacing 3") and a Delete button. Nothing is shown for none or skip.
 - **M-43: The lessons screen.** One screen lists the active lessons: the text, who taught it, when, and a link to the proposal it came from. Each can be deleted. There is no editing: a wrong lesson is deleted, and the next reject teaches the right one.
 - **M-44: Learning never blocks a decision.** The reject or accept is saved first. If learning fails (the model call fails or its answer breaks a rule), the decision still stands; the reviewer sees "The lesson couldn't be saved", and nothing is half-written.
-
-M-30 to M-35 (rules the model wrote, retrieval of the relevant rules, the rules applied shown on each proposal) are withdrawn (D-38).
 
 ## Flow
 
@@ -51,35 +47,34 @@ M-30 to M-35 (rules the model wrote, retrieval of the relevant rules, the rules 
 - **The proposal card does not show which lessons were used.** Every active lesson goes into every call, so the list would say nothing; the demo shows the old proposal next to the new one.
 - **Deleting a lesson does not bring back the lessons it replaced.**
 
-## Trade-off (D-38)
+## Trade-off
 
 The whole set of lessons goes into every call: simple, visible and written by people, but it grows with every lesson. At 1,000 articles and 50 changes a week the prompt gets longer, each call costs more, the model follows each instruction less well, and old lessons may clash with new ones. The safeguards now: the 300-character limit (M-38), the newest wins (M-39), and the reviewer deletes stale lessons (M-43).
 
 ## Later (beyond the MVP)
 
+- **L-8:** Learn from past decisions as examples too: retrieve similar reviewed proposals (with their outcome, reason and final edits), so plain accepts teach as well.
+- **L-9:** Count how the proposals made with each lesson fared, to spot lessons that don't help.
 - **L-10:** Lessons per step or topic: each lesson tagged decide, draft or new article (or by change type), and each call given only its own, as Claude Code loads `.claude/rules` files only for matching paths.
 - **L-11:** Retrieve only the lessons relevant to the change, when there are too many for every prompt.
 - **L-12:** Prompt caching for the fixed part of the prompts and the lessons, once the cached part passes the model's minimum length.
 - **L-13:** Edit a lesson on the lessons screen, and bring back a replaced lesson.
-- **L-8:** Learn from past decisions as examples too: retrieve similar reviewed proposals (with their outcome, reason and final edits), so plain accepts teach as well.
-- **L-9:** Count how the proposals made with each lesson fared, to spot lessons that don't help.
 
 # Technical spec
 
-**Status:** approved by the user, 2026-12-08. How M-36 to M-44 are built. Three choices are weighed (LT-3, LT-5, LT-6); the rest follow the conventions already in the code.
+How M-36 to M-44 are built. Three choices are weighed (LT-3, LT-5, LT-6); the rest follow the conventions of the write side.
 
-## LT-1: Where the code goes (D-35)
+## LT-1: Where the code goes
 
-- `src/knowledge_brain/maintenance/learning/` becomes a package next to this spec:
-  - `lessons.py`: the table's reads and writes (`active_lessons`, `lessons_document`, `save_lesson`, `delete_lesson`, `lesson_list`) and `learn` (LT-4), the one function the endpoints call.
-  - `write_lesson.py`: the write-lesson model call and the checks on its answer.
+- `src/knowledge_brain/maintenance/learning/`, a package next to this spec:
+  - `lessons.py`: the table's reads and writes (`active_lessons`, `lessons_document`, `save_lesson`, `delete_lesson`, `lesson_list`), `learn` (LT-4), the one function the endpoints call, and the write-lesson model call with the checks on its answer.
   - `prompts.py`: the write-lesson prompt.
-- `maintenance/prompts.py`, `decide.py`, `draft.py` and `process_change.py` take the lessons document as an input (LT-5). `review.py` doesn't change: the decision is saved exactly as today, and learning runs after it (M-44).
-- Imports: `learning` is part of the write side; it imports `knowledge_brain.core` and `knowledge_brain.maintenance` only (`tests/test_boundaries.py` already covers it).
+- `maintenance/proposals/` (`prompts.py`, `decide.py`, `draft.py`, `process.py`) takes the lessons document as an input (LT-5). `review.py` knows nothing of lessons: the decision is saved first, and learning runs after it (M-44).
+- Imports: `learning` is part of the write side; it imports `knowledge_brain.core` and `knowledge_brain.maintenance` only (`tests/test_boundaries.py`).
 
 ## LT-2: The table (M-40)
 
-Added to `core/schema.sql` with `CREATE TABLE IF NOT EXISTS`, so an existing database gets it on the next start with no volume drop; no other table changes.
+In `core/schema.sql`:
 
 ```sql
 CREATE TABLE IF NOT EXISTS lessons (
@@ -100,7 +95,7 @@ CREATE TABLE IF NOT EXISTS lessons (
 
 ## LT-3: When learning runs: in the request, after the decision (M-44)
 
-- **Options:** (a) in the same request, after the decision is saved: the reviewer waits about 1 to 3 seconds more and sees the notice at once; (b) in the background, like processing a change (D-34): the request returns at once, but the notice has no place to appear, so the screen would have to poll for it.
+- **Options:** (a) in the same request, after the decision is saved: the reviewer waits about 1 to 3 seconds more and sees the notice at once; (b) in the background, like processing a change: the request returns at once, but the notice has no place to appear, so the screen would have to poll for it.
 - **Choice:** (a). The notice (M-42) is the point of showing it, and a few seconds on a reject is the same wait as an accept's embedding today. The decision is committed before the model call starts, so a slow or failed call never holds a lock or undoes the decision.
 
 ## LT-4: The flow, function by function
@@ -125,7 +120,7 @@ The endpoints (`app/api.py`, UT-3 conventions; no SQL there, UI-27):
 
 - **Options:** (a) at the end of the system prompt; (b) in the user message, next to the change.
 - **Choice:** (a). Lessons are standing instructions, like the rules above them, not data about this change; and the system prompt stays the same across every call until a lesson changes, which is what prompt caching needs later (L-12). The fixed sections stay first, so they stay a shared prefix.
-- `lessons_document(lessons) -> str`: empty string when there are no active lessons (the prompts are then exactly as today, so the evals and existing tests are unchanged). Otherwise the section below, with the lessons **newest first** (changed 2026-12-08 after the lesson effect check: the model follows what comes first best, so oldest first made the newest lesson the weakest, and the newest must win a clash):
+- `lessons_document(lessons) -> str`: empty string when there are no active lessons (the prompts are then exactly the fixed text). Otherwise the section below, with the lessons **newest first**: the model follows what comes first best, so the newest must come first to win a clash (measured by `evals/lesson_effect_check.py`: with oldest first, the newest lesson was the weakest).
 
 ```
 <reviewer_lessons>
@@ -166,7 +161,7 @@ class WriteLessonAnswer(BaseModel):
   - `skip` when the source is `edit`: an error (M-37: a lesson the reviewer wrote is always meant as one).
 - **The prompt** (`learning/prompts.py`), in the shape of the other prompts: task → `<context>` → `<lesson_or_one_off>` → `<compare_with_existing>` → `<writing_the_lesson>` → `<output_rules>` → `<data_rules>` → `<examples>`.
   - Context: reviewers' lessons are given to the model on every future proposal, so a wrong lesson spoils many proposals and a one-off saved as a lesson is noise.
-  - One-off vs lesson: a lesson says what to do differently on a future, similar change (the kind of proposal, what to change, how to write); a one-off is about this proposal only: a wrong number or name in this draft, the article already fixed, the change no longer relevant. Also skipped (added 2026-12-08 after the lesson check): words with no direction, and any request to invent, assume or default a fact the change doesn't give, even phrased as a style rule. When unsure, skip.
+  - One-off vs lesson: a lesson says what to do differently on a future, similar change (the kind of proposal, what to change, how to write); a one-off is about this proposal only: a wrong number or name in this draft, the article already fixed, the change no longer relevant. Also skipped (found by `evals/lesson_check.py`): words with no direction, and any request to invent, assume or default a fact the change doesn't give, even phrased as a style rule. When unsure, skip.
   - Compare: `none` if an active lesson already says the same; `replace` if it contradicts one (the new one wins) or refines it (write one lesson that holds both); else `add`. A replace names only the lessons contradicted or refined, and keeps every instruction of them the reviewer didn't contradict (an exception is added to a rule, the rule stays).
   - A self-check before answering (`<before_answering>`): lesson or not, already known, nothing lost in a replace, the form of the text.
   - Writing: one instruction, "When ..., do ...", general (no article IDs, no change IDs), at most 300 characters, in English, using only what the reviewer said.
@@ -183,7 +178,7 @@ class WriteLessonAnswer(BaseModel):
 
 # Tests
 
-**Status:** approved by the user, 2026-12-08. Written before the code; each test names the requirement it proves. Code tests use the fake model (`tests/fake_services.py`, which also records the system prompt of each call) and the real Postgres test database, so they are free. File: `tests/maintenance/test_lessons.py`, and `tests/app/test_lessons_api.py` for the endpoints.
+Written before the code; each test names the requirement it proves. Code tests use the fake model (`tests/fake_services.py`, which also records the system prompt of each call) and the real Postgres test database, so they are free. File: `tests/maintenance/learning/test_lessons.py`, and `tests/app/test_lessons_api.py` for the endpoints.
 
 ## Learning a lesson (fake model)
 
@@ -192,7 +187,7 @@ class WriteLessonAnswer(BaseModel):
 - **Les-3 (M-37 skip):** reject with "Wrong number, it's 500"; the fake model answers `skip`. No lesson is written; `lesson.outcome` is `skipped`.
 - **Les-4 (M-39 none):** the fake model answers `none`. No lesson is written; `lesson.outcome` is `known`.
 - **Les-5 (M-39 replace, M-40):** with active lessons 1 and 2, the fake model answers `replace` with `replaces: [1]`. A new lesson 3 is active; lesson 1 has `replaced_by` 3 and is still in the table; lesson 2 is untouched. `lesson.outcome` is `replaced`, with `replaced` `[1]`.
-- **Les-6 (M-36, M-37):** edit-and-accept with a lesson: the article goes live as today, and a lesson with `source` `edit` is saved. Edit-and-accept with no lesson: no model call. A lesson sent with a plain accept (no `edited`): 422, nothing written.
+- **Les-6 (M-36, M-37):** edit-and-accept with a lesson: the article goes live as without a lesson, and a lesson with `source` `edit` is saved. Edit-and-accept with no lesson: no model call. A lesson sent with a plain accept (no `edited`): 422, nothing written.
 - **Les-7 (M-37):** edit-and-accept with a lesson, and the fake model answers `skip`: no lesson is written, `lesson.outcome` is `failed` with "The lesson couldn't be saved."; the accept still stands.
 
 ## Checks on the model's answer (M-38, M-40)
@@ -207,8 +202,8 @@ class WriteLessonAnswer(BaseModel):
 
 ## The lessons in the prompts (M-41)
 
-- **Les-12:** with no active lessons, the decide, draft and new-article system prompts are exactly the same text as before stage 7 (compared with the builders called without lessons).
-- **Les-13:** with two active lessons, one replaced and one deleted, processing a change that yields an update and a new article makes three calls (decide, draft, new article); every one of their system prompts ends with the `<reviewer_lessons>` section holding the two active lessons, oldest first, and neither of the others.
+- **Les-12:** with no active lessons, the decide, draft and new-article system prompts are exactly their fixed text (compared with the builders called without lessons).
+- **Les-13:** with two active lessons, one replaced and one deleted, processing a change that yields an update and a new article makes three calls (decide, draft, new article); every one of their system prompts ends with the `<reviewer_lessons>` section holding the two active lessons, newest first, and neither of the others.
 - **Les-14:** a lesson learned between two changes reaches the second change's prompts and not the first's (the lessons are read when a change is processed).
 
 ## The lessons list and delete (M-43)
@@ -228,4 +223,4 @@ class WriteLessonAnswer(BaseModel):
 
 ## The demo, with the real model (M-20; ask before running, it costs money)
 
-- **Les-21:** with the real model: send a manual change that raises a plan limit; if the proposal is wrong in a way a lesson can fix (e.g. it proposes archiving, or rewrites more than the number), reject it with a reason that states the lesson. Then send a similar manual change (another limit on another plan). Its proposal follows the lesson. Recorded in `docs/design.md` with both proposals, the lesson as written, and the cost. If the first proposal is already right, a lesson about style or scope that the reviewer prefers is taught instead, and the second change shows it applied.
+- **Les-21:** with the real model: send a manual change that raises a plan limit; if the proposal is wrong in a way a lesson can fix (e.g. it proposes archiving, or rewrites more than the number), reject it with a reason that states the lesson. Then send a similar manual change (another limit on another plan). Its proposal follows the lesson. If the first proposal is already right, teach a lesson about style or scope instead, and the second change shows it applied. The lesson effect check (`evals/lesson_effect_check.py`) measures the same thing over repeated runs.

@@ -23,7 +23,7 @@ export default function ArticlePage() {
         {data.id} · {data.category}{data.tags.length > 0 && ` · ${data.tags.join(", ")}`}
       </p>
       <p className="muted">
-        Version {data.version} · <LastChange article={data} />
+        Version {data.version} · <VersionHow v={data.last_change} />
       </p>
       {data.archived && <p className="notice">This article is archived: it is hidden from answers.</p>}
       <Actions article={data} onDone={reload} />
@@ -50,19 +50,6 @@ function Versions({ id }: { id: string }) {
         </p>
       ))}
     </section>
-  );
-}
-
-function LastChange({ article }: { article: Article }) {
-  const c = article.last_change;
-  const when = new Date(c.at).toLocaleString();
-  if (c.source === "seed") return <>loaded from the help center on {when}</>;
-  if (c.source === "manual") return <>edited by hand by {c.by} on {when}</>;
-  return (
-    <>
-      proposal accepted by {c.by} on {when}, from{" "}
-      <Link to={`/changes/${c.change_id}#proposal-${c.proposal_id}`}>{c.change_id}</Link>
-    </>
   );
 }
 

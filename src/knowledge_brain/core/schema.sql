@@ -1,6 +1,6 @@
 -- The whole schema (maintenance/spec.md T-1). Run on every startup: IF NOT EXISTS
 -- makes a second run a no-op. No migration tool: there is no live data to keep,
--- so a schema change in development means dropping the volume (see docs/design.md).
+-- so a schema change in development means dropping the volume.
 
 CREATE EXTENSION IF NOT EXISTS vector;
 
@@ -52,8 +52,7 @@ CREATE TABLE IF NOT EXISTS proposals (
     decided_by      text,
     decided_at      timestamptz,
     decision_reason text,
-    final_edits     jsonb,                          -- what the reviewer accepted, when they edited first
-    final_article   jsonb
+    final_article   jsonb                           -- the content the reviewer accepted, when they edited first
 );
 
 -- Lessons the reviewers taught (maintenance/learning/spec.md LT-2). Rows are never removed:

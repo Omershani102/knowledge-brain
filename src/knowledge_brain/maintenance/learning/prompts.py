@@ -1,9 +1,7 @@
 """The write-lesson prompt (learning/spec.md LT-6).
 
-Same shape as the maintenance prompts: the task first, then one tagged section per job,
-then examples on invented features (so nothing is copied into the real changes). The
-system prompt is fixed text; the lessons, the proposal and the reviewer's words go in the
-user message, with the reviewer's words last, right before the request.
+Same shape as the maintenance prompts. The system prompt is fixed; the lessons, the proposal
+and the reviewer's words go in the user message, with the reviewer's words last.
 """
 
 from collections.abc import Sequence

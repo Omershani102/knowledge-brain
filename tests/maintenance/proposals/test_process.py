@@ -1,5 +1,5 @@
 """Processing a change end to end with a fake model and embedder: tests Prop-1 to Prop-8,
-Prop-10, Recv-6, Block-1 to Block-8 and NotRel-1, NotRel-2 from src/knowledge_brain/maintenance/spec.md, plus the new-article format check."""
+Prop-10, Prop-13, Recv-6, Recv-7, Block-1 to Block-8 and NotRel-1, NotRel-2 from src/knowledge_brain/maintenance/spec.md, plus the new-article format check."""
 
 import json
 from datetime import UTC, date, datetime
@@ -10,19 +10,19 @@ import pytest
 from fake_services import FakeEmbedder, FakeModel
 from psycopg.rows import DictRow, dict_row
 
-from knowledge_brain.maintenance.decide import ArticleDecision, DecideAnswer
-from knowledge_brain.maintenance.draft import DraftEdits, Edit, NewArticleDraft, format_problems
-from knowledge_brain.maintenance.process_change import (
+from knowledge_brain.maintenance.changes import ProductChange, claim_change, record_change
+from knowledge_brain.maintenance.proposals.decide import ArticleDecision, DecideAnswer
+from knowledge_brain.maintenance.proposals.draft import DraftEdits, Edit, NewArticleDraft, format_problems
+from knowledge_brain.maintenance.proposals.process import (
     FAILED_SUMMARY,
-    blocked_changes,
-    changes_waiting_for,
+    claim_for_retry,
+    fail_interrupted_changes,
     mark_not_relevant,
     process_change,
     process_received_changes,
-    retry_change,
 )
-from knowledge_brain.maintenance.prompts import NEW_ARTICLE_EXAMPLE
-from knowledge_brain.maintenance.receive_changes import ProductChange, claim_change, record_change
+from knowledge_brain.maintenance.proposals.prompts import NEW_ARTICLE_EXAMPLE
+from knowledge_brain.maintenance.screens import blocked_changes, changes_waiting_for
 
 TODAY = date(2026, 12, 7)
 LIMITS_BODY = "Plan limits:\n\n- **Standard:** 250 actions per month.\n- **Pro:** 25,000 actions per month."
@@ -104,6 +104,11 @@ EDITS_2 = DraftEdits(
 
 def run(db: psycopg.Connection[DictRow], test_db_url: str, model: FakeModel) -> bool:
     return process_change(test_db_url, FakeEmbedder(), model, "CHG-T1", TODAY)
+
+
+def retry(test_db_url: str, model: FakeModel) -> bool:
+    """What the Retry button does: claim the change back, then process it."""
+    return claim_for_retry(test_db_url, "CHG-T1") and process_change(test_db_url, FakeEmbedder(), model, "CHG-T1", TODAY)
 
 
 def proposals(db: psycopg.Connection[DictRow]) -> list[dict[str, object]]:
@@ -198,13 +203,13 @@ def test_recv_6_a_failure_on_the_second_call_then_retry_processes_fully(
     assert not run(setup, test_db_url, FakeModel([answer(UPDATE_1, NONE_2)], fail_on_call=2))
     assert change_row(setup)["status"] == "failed" and proposals(setup) == []
 
-    assert retry_change(test_db_url, FakeEmbedder(), FakeModel([answer(UPDATE_1, NONE_2), EDITS_1]), "CHG-T1")
+    assert retry(test_db_url, FakeModel([answer(UPDATE_1, NONE_2), EDITS_1]))
     assert change_row(setup) == {"status": "processed", "error_summary": None}
     assert len(proposals(setup)) == 1
 
 
 def test_retry_does_nothing_unless_the_change_failed(setup: psycopg.Connection[DictRow], test_db_url: str) -> None:
-    assert not retry_change(test_db_url, FakeEmbedder(), FakeModel([]), "CHG-T1")  # still 'processing'
+    assert not claim_for_retry(test_db_url, "CHG-T1")  # still 'processing'
 
 
 def test_waiting_changes_are_claimed_and_processed_once(db: psycopg.Connection[DictRow], test_db_url: str) -> None:
@@ -345,10 +350,8 @@ def test_block_5_retry_is_refused_while_the_blocking_proposal_waits(
     earlier = add_pending(setup, "kb-1")
     assert not run(setup, test_db_url, FakeModel([answer(UPDATE_1, NONE_2)]))
 
-    model = FakeModel([])
-    assert not retry_change(test_db_url, FakeEmbedder(), model, "CHG-T1")
+    assert not claim_for_retry(test_db_url, "CHG-T1")  # so no model call either
 
-    assert model.prompts == []  # no model call
     assert blocked_row(setup) == {"status": "blocked", "blocked_by": [earlier], "error_summary": None}
 
 
@@ -358,22 +361,74 @@ def test_block_6_after_the_blocking_proposal_is_accepted_retry_drafts_on_the_new
     earlier = add_pending(setup, "kb-1")
     assert not run(setup, test_db_url, FakeModel([answer(UPDATE_1, NONE_2)]))
 
-    # Accepting is built in stage 4; here its result is written directly: version 2 is live.
-    vector = FakeEmbedder().embed(["v2"], "document", step="test")[0]
-    setup.execute(
-        "INSERT INTO article_versions (article_id, version, title, category, tags, body, embedding, created_by, source)"
-        " VALUES ('kb-1', 2, 'Limits', 'Automations', '{}', %s, %s, 'test', 'proposal')",
-        (LIMITS_BODY.replace("25,000", "50,000"), vector),
-    )
-    setup.execute("UPDATE articles SET live_version = 2 WHERE id = 'kb-1'")
+    # An accept's result, written directly: version 2 is live.
+    add_version_2(setup)
     setup.execute("UPDATE proposals SET status = 'accepted' WHERE id = %s", (earlier,))
     setup.commit()
 
-    assert retry_change(test_db_url, FakeEmbedder(), FakeModel([answer(UPDATE_1, NONE_2), EDITS_1]), "CHG-T1")
+    assert retry(test_db_url, FakeModel([answer(UPDATE_1, NONE_2), EDITS_1]))
 
     assert blocked_row(setup) == {"status": "processed", "blocked_by": None, "error_summary": None}
     [p] = own_proposals(setup)
     assert p["base_version"] == 2
+
+
+def test_recv_7_a_change_left_processing_by_a_stopped_app_is_failed_and_can_be_retried(
+    setup: psycopg.Connection[DictRow], test_db_url: str
+) -> None:
+    # The fixture claimed CHG-T1 ('processing') and nothing processes it: the app stopped.
+    assert fail_interrupted_changes(test_db_url) == 1
+    assert change_row(setup) == {"status": "failed", "error_summary": FAILED_SUMMARY}
+
+    assert retry(test_db_url, FakeModel([answer(UPDATE_1, NONE_2), EDITS_1]))
+    assert change_row(setup)["status"] == "processed"
+
+
+class ArticleChangesWhileDrafting(FakeModel):
+    """On the draft call, kb-1 gets a manual edit (version 2) or is archived."""
+
+    def __init__(self, answers: list[object], db_url: str, archive: bool) -> None:
+        super().__init__(answers)
+        self.db_url = db_url
+        self.archive = archive
+        self.done = False
+
+    def ask(self, *, step: str, system: str, prompt: str, output_type: type, change_id: str | None = None) -> object:
+        if step == "draft" and not self.done:
+            self.done = True
+            with psycopg.connect(self.db_url, row_factory=dict_row) as other:
+                if self.archive:
+                    other.execute("UPDATE articles SET archived = true WHERE id = 'kb-1'")
+                else:
+                    add_version_2(other)
+        return super().ask(step=step, system=system, prompt=prompt, output_type=output_type, change_id=change_id)
+
+
+def add_version_2(db: psycopg.Connection[DictRow]) -> None:
+    """A new live version of kb-1, as an accept or a manual edit writes it."""
+    vector = FakeEmbedder().embed(["v2"], "document", step="test")[0]
+    db.execute(
+        "INSERT INTO article_versions (article_id, version, title, category, tags, body, embedding, created_by, source)"
+        " VALUES ('kb-1', 2, 'Limits', 'Automations', '{}', %s, %s, 'test', 'manual')",
+        (LIMITS_BODY.replace("25,000", "50,000"), vector),
+    )
+    db.execute("UPDATE articles SET live_version = 2 WHERE id = 'kb-1'")
+    db.commit()
+
+
+@pytest.mark.parametrize("archive", [False, True], ids=["manual edit", "archive"])
+def test_prop_13_an_article_that_changes_while_drafting_fails_the_change(
+    setup: psycopg.Connection[DictRow], test_db_url: str, archive: bool
+) -> None:
+    assert not run(setup, test_db_url, ArticleChangesWhileDrafting([answer(UPDATE_1, NONE_2), EDITS_1], test_db_url, archive))
+
+    assert change_row(setup) == {"status": "failed", "error_summary": FAILED_SUMMARY}
+    assert proposals(setup) == []
+    if not archive:
+        # Retry drafts on the new text, so the proposal is based on version 2.
+        assert retry(test_db_url, FakeModel([answer(UPDATE_1, NONE_2), EDITS_1]))
+        [p] = proposals(setup)
+        assert p["base_version"] == 2
 
 
 # ---------------------------------------------------------------------------
@@ -421,9 +476,8 @@ def test_notrel_1_a_blocked_change_marked_not_relevant_is_closed_without_the_mod
     )
     assert row["closed_at"] is not None
     assert blocked_changes(setup) == []
-    model = FakeModel([])
-    assert not retry_change(test_db_url, FakeEmbedder(), model, "CHG-T1")
-    assert model.prompts == [] and own_proposals(setup) == []
+    assert not claim_for_retry(test_db_url, "CHG-T1")
+    assert own_proposals(setup) == []
 
 
 def test_notrel_2_a_processed_change_cant_be_marked_not_relevant(

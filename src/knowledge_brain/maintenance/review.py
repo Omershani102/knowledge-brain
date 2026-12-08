@@ -1,26 +1,21 @@
 """Review and manual changes: the only ways content goes live (src/knowledge_brain/maintenance/spec.md T-5).
 
-Accept, reject, manual edit and manual archive. Each is a plain function the reviewer UI
-will call later (stage 4 builds them without endpoints, D-26).
-
-The same shape as processing a change: the slow network call (the embedding of the new
-text) runs first, outside any transaction; then one short transaction locks the article
-row, checks the version, and writes everything together (M-13). If the embedding fails,
-nothing is written and the result says "retry".
+The embedding of the new text runs first, outside any transaction; then one short transaction
+locks the article, checks its version and writes everything (M-13). A failed embedding writes nothing.
 """
 
 import logging
 from dataclasses import asdict, dataclass
-from typing import Any, Literal, get_args
+from typing import Any, Literal
 
 import psycopg
 from psycopg.rows import DictRow
 from psycopg.types.json import Jsonb
 
 from knowledge_brain.core.db import connect
-from knowledge_brain.core.embedder import Embedder
-from knowledge_brain.maintenance.draft import Category, Edit, apply_edits
-from knowledge_brain.maintenance.load_articles import text_to_embed
+from knowledge_brain.core.models import Embedder
+from knowledge_brain.maintenance.articles import Content, text_to_embed
+from knowledge_brain.maintenance.proposals.draft import Edit, apply_edits
 
 log = logging.getLogger("knowledge_brain.review")
 
@@ -44,21 +39,6 @@ class Result:
     article_id: str | None = None
     version: int | None = None  # the new live version, when one was written
     blocking_proposal: int | None = None  # the pending proposal that locks the article (M-24)
-
-
-@dataclass(frozen=True)
-class Content:
-    """An article's content as one version holds it. Also what a person sends from the editor (U-10)."""
-
-    title: str
-    category: str
-    tags: list[str]
-    body: str
-
-    def is_valid(self) -> bool:
-        # The endpoint checks this first (422); checked here too, so no caller can store
-        # an article the library and the model prompts can't place.
-        return bool(self.title.strip()) and bool(self.body.strip()) and self.category in get_args(Category)
 
 
 # ---------------------------------------------------------------------------
@@ -158,18 +138,29 @@ def _accepted_content(conn: psycopg.Connection[DictRow], proposal: dict[str, Any
     """The article as it will go live: the reviewer's version if they edited, else the proposal's."""
     if edited is not None:
         return edited
+    content, _ = proposed_content(conn, proposal)
+    assert content is not None
+    return content
+
+
+def proposed_content(conn: psycopg.Connection[DictRow], proposal: dict[str, Any]) -> tuple[Content | None, str | None]:
+    """The article as the proposal would make it, and the body it was drafted on.
+
+    An archive has no content; a new article has no base body. Versions never change, so the
+    edits always apply to their base version; whether it is still live is checked on accept.
+    """
     if proposal["kind"] == "new":
         new = proposal["new_article"]
-        return Content(new["title"], new["category"], new["tags"], new["body"])
+        return Content(new["title"], new["category"], new["tags"], new["body"]), None
+    if proposal["kind"] != "update":
+        return None, None
     base = conn.execute(
         "SELECT title, category, tags, body FROM article_versions WHERE article_id = %s AND version = %s",
         (proposal["article_id"], proposal["base_version"]),
     ).fetchone()
     assert base is not None
-    # If the article has moved on, these edits may no longer apply; the version check in the
-    # transaction marks the proposal outdated, so the body built here is never written.
     body = apply_edits(base["body"], [Edit(**e) for e in proposal["edits"]])
-    return Content(base["title"], base["category"], base["tags"], body)
+    return Content(base["title"], base["category"], base["tags"], body), base["body"]
 
 
 def _mark_accepted(
@@ -210,9 +201,6 @@ def edit_article(
     if not content.is_valid():
         return Result("refused", INVALID_CONTENT, article_id=article_id)
     with connect(database_url) as conn:
-        current = _live(conn, article_id)
-        if current is None:
-            return Result("refused", NOT_FOUND)
         if refusal := _refusal(conn, article_id):
             return refusal  # checked before the embedding too, so a refused edit costs nothing
     try:
@@ -246,31 +234,27 @@ def archive_article(database_url: str | None, article_id: str, who: str) -> Resu
 
 
 def _refusal(conn: psycopg.Connection[DictRow], article_id: str) -> Result | None:
-    """Why a manual change can't go ahead: the article is archived or locked by a pending proposal (M-24)."""
-    archived = conn.execute("SELECT archived FROM articles WHERE id = %s", (article_id,)).fetchone()
-    if archived is not None and archived["archived"]:
+    """Why a manual change can't go ahead: no such article, archived, or locked by a pending proposal (M-24)."""
+    article = conn.execute("SELECT archived FROM articles WHERE id = %s", (article_id,)).fetchone()
+    if article is None:
+        return Result("refused", NOT_FOUND)
+    if article["archived"]:
         return Result("refused", ARCHIVED, article_id=article_id)
-    pending = conn.execute(
-        "SELECT id FROM proposals WHERE article_id = %s AND status = 'pending' ORDER BY id LIMIT 1", (article_id,)
-    ).fetchone()
-    if pending is not None:
+    if pending := pending_proposal(conn, article_id):
         return Result("refused", LOCKED, article_id=article_id, blocking_proposal=pending["id"])
     return None
 
 
-# ---------------------------------------------------------------------------
-# Shared writes
-
-
-def _live(conn: psycopg.Connection[DictRow], article_id: str) -> dict[str, Any] | None:
+def pending_proposal(conn: psycopg.Connection[DictRow], article_id: str) -> dict[str, Any] | None:
+    """The proposal waiting for review on this article, if any; there is at most one (M-26)."""
     return conn.execute(
-        """
-        SELECT v.title, v.category, v.tags, v.body FROM articles a
-        JOIN article_versions v ON v.article_id = a.id AND v.version = a.live_version
-        WHERE a.id = %s
-        """,
+        "SELECT id, change_id FROM proposals WHERE article_id = %s AND status = 'pending' ORDER BY id LIMIT 1",
         (article_id,),
     ).fetchone()
+
+
+# ---------------------------------------------------------------------------
+# Shared writes
 
 
 def _insert_version(

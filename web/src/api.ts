@@ -67,20 +67,21 @@ export type ArticlePage = Content & {
   id: string;
   version: number;
   archived: boolean;
-  last_change: { at: string; by: string; source: string; proposal_id: number | null; change_id: string | null };
+  last_change: VersionHowFields;
   pending_proposal: { id: number; change_id: string } | null;
 };
 
-// One version of an article (U-19): how it was made.
-export type VersionRow = {
-  version: number;
+// How a version was made (U-19): an article's last change, and each row of its version list.
+export type VersionHowFields = {
   created_at: string;
   created_by: string;
   source: "seed" | "proposal" | "manual";
   proposal_id: number | null;
   change_id: string | null;
-  live: boolean;
 };
+
+// One version of an article (U-19).
+export type VersionRow = VersionHowFields & { version: number; live: boolean };
 
 // A version with its content and what changed from the one before (U-20).
 export type VersionPage = VersionRow & Content & { diff: DiffLine[]; changed_fields: string[] };
@@ -111,7 +112,7 @@ export type AskReply = {
   sources: { number: number; article_id: string; title: string; link: string }[];
 };
 
-// The fixed choices of the manual form, mirroring `Plan` and `ChangeType` in maintenance/receive_changes.py.
+// The fixed choices of the manual form, mirroring `Plan` and `ChangeType` in maintenance/changes.py.
 export const PLANS = ["Free", "Basic", "Standard", "Pro", "Enterprise"];
 export const CHANGE_TYPES = [
   { value: "update", label: "Update" },

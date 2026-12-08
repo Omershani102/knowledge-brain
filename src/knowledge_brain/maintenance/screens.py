@@ -1,11 +1,7 @@
-"""What the screens read (src/knowledge_brain/app/spec.md UT-1): the queue, a change page, the library, an article page, and the diff.
+"""What the screens read (app/spec.md UT-1): the queue, a change page, the library, an article page, and the diff.
 
-Reads only. Every write goes through review.py and process_change.py. Kept apart from
-core/live_articles.py on purpose: that is the support agent's contract and sees live articles
-only (M-21), while these screens also show archived articles, proposals and versions.
-
-Each function returns dataclasses; the app turns them into JSON. The data is ready to show
-(D-33: a thin front), so the screens make no decision of their own.
+Reads only. Kept apart from core/live_articles.py, which sees live articles only, because these
+screens also show archived articles, proposals and versions. The data comes back ready to show.
 """
 
 import difflib
@@ -17,9 +13,64 @@ from typing import Any, Literal
 import psycopg
 from psycopg.rows import DictRow
 
-from knowledge_brain.maintenance.draft import Edit, apply_edits
-from knowledge_brain.maintenance.process_change import Blocker, blocked_changes, changes_waiting_for
-from knowledge_brain.maintenance.review import Content
+from knowledge_brain.maintenance.articles import Content
+from knowledge_brain.maintenance.review import pending_proposal, proposed_content
+
+# ---------------------------------------------------------------------------
+# Blocked changes (M-26, M-28)
+
+
+@dataclass(frozen=True)
+class Blocker:
+    proposal_id: int
+    article_id: str | None
+    change_id: str
+    status: str  # 'pending' while it still blocks
+
+
+@dataclass(frozen=True)
+class BlockedChange:
+    change_id: str
+    title: str
+    blockers: list[Blocker]
+
+    @property
+    def ready(self) -> bool:
+        """No blocker is still pending: show "no longer blocked", with Retry or Not relevant (M-28)."""
+        return all(b.status != "pending" for b in self.blockers)
+
+
+def blocked_changes(conn: psycopg.Connection[DictRow], change_id: str | None = None) -> list[BlockedChange]:
+    """Every blocked change (or only `change_id`) and what blocks it, oldest first (M-28)."""
+    changes = conn.execute(
+        "SELECT id, title, blocked_by FROM changes WHERE status = 'blocked' AND (%(id)s::text IS NULL OR id = %(id)s)"
+        " ORDER BY published_at",
+        {"id": change_id},
+    ).fetchall()
+    result: list[BlockedChange] = []
+    for change in changes:
+        rows = conn.execute(
+            "SELECT id, article_id, change_id, status FROM proposals WHERE id = ANY(%s) ORDER BY id",
+            (change["blocked_by"] or [],),
+        ).fetchall()
+        blockers = [Blocker(r["id"], r["article_id"], r["change_id"], r["status"]) for r in rows]
+        result.append(BlockedChange(change["id"], change["title"], blockers))
+    return result
+
+
+def blocked_change(conn: psycopg.Connection[DictRow], change_id: str) -> BlockedChange | None:
+    """The change and what blocks it, or None if it isn't blocked."""
+    return next(iter(blocked_changes(conn, change_id)), None)
+
+
+def changes_waiting_for(conn: psycopg.Connection[DictRow], proposal_id: int) -> list[str]:
+    """The blocked changes this proposal blocks, so its screen can say "1 change waits for this" (M-28)."""
+    rows = conn.execute(
+        "SELECT id FROM changes WHERE status = 'blocked' AND %s = ANY(blocked_by) ORDER BY published_at",
+        (proposal_id,),
+    ).fetchall()
+    return [row["id"] for row in rows]
+
 
 # ---------------------------------------------------------------------------
 # The diff (U-6, UT-5)
@@ -144,7 +195,7 @@ def queue(conn: psycopg.Connection[DictRow]) -> Queue:
                 b.blockers if b else [], b.ready if b else False,
             )
         )
-    # sorted() keeps the date order within a group, because Python's sort is stable.
+    # A stable sort keeps the date order within a group.
     changes = sorted(changes, key=lambda c: GROUP_ORDER[c.group])
     return Queue(sum(c.pending_count for c in changes), changes)
 
@@ -258,7 +309,7 @@ def change_page(conn: psycopg.Connection[DictRow], change_id: str) -> ChangePage
     change = conn.execute("SELECT * FROM changes WHERE id = %s", (change_id,)).fetchone()
     if change is None:
         return None
-    blocked = next((b for b in blocked_changes(conn) if b.change_id == change_id), None)
+    blocked = blocked_change(conn, change_id)
     rows = conn.execute(
         """
         SELECT p.*, a.live_version, a.archived, v.title AS live_title
@@ -286,32 +337,14 @@ def _proposal_view(conn: psycopg.Connection[DictRow], row: dict[str, Any]) -> Pr
     outdated = row["status"] == "outdated" or (
         pending and row["kind"] != "new" and (row["archived"] or row["live_version"] != row["base_version"])
     )
-    result, diff = _result_and_diff(conn, row, pending)
+    result, base_body = proposed_content(conn, row)
+    diff = diff_lines(base_body, result.body) if pending and result is not None and base_body is not None else []
     title = row["live_title"] or (row["new_article"] or {}).get("title")
     return ProposalView(
         row["id"], row["kind"], row["status"], row["article_id"], title, row["reason"],
         row["open_questions"] or [], outdated, changes_waiting_for(conn, row["id"]) if pending else [],
         diff, result, row["decided_by"], row["decided_at"], row["decision_reason"],
     )
-
-
-def _result_and_diff(conn: psycopg.Connection[DictRow], row: dict[str, Any], pending: bool) -> tuple[Content | None, list[DiffLine]]:
-    if row["kind"] == "new":
-        new = row["new_article"]
-        return Content(new["title"], new["category"], new["tags"], new["body"]), []
-    if row["kind"] != "update":
-        return None, []
-    base = conn.execute(
-        "SELECT title, category, tags, body FROM article_versions WHERE article_id = %s AND version = %s",
-        (row["article_id"], row["base_version"]),
-    ).fetchone()
-    if base is None:
-        return None, []
-    # The edits were checked against this exact version when the proposal was saved (T-3 step 6),
-    # so they apply cleanly; versions are never changed (M-17).
-    body = apply_edits(base["body"], [Edit(**e) for e in row["edits"]])
-    result = Content(base["title"], base["category"], base["tags"], body)
-    return result, diff_lines(base["body"], body) if pending else []
 
 
 # ---------------------------------------------------------------------------
@@ -335,7 +368,7 @@ def article_list(
 ) -> list[ArticleRow]:
     """Every article's live version by ID, archived ones last (U-12). By text, `q` must match all its words, like a
     search box (websearch_to_tsquery), unlike the write side's search, which ranks any shared word
-    (core/search.py). By ID, `q` is any part of the ID, case ignored: people often remember only the number."""
+    (core/live_articles.py). By ID, `q` is any part of the ID, case ignored: people often remember only the number."""
     rows = conn.execute(
         """
         SELECT a.id, v.title, v.category, v.tags, a.archived
@@ -355,8 +388,8 @@ def article_list(
 
 @dataclass(frozen=True)
 class LastChange:
-    at: datetime
-    by: str
+    created_at: datetime
+    created_by: str
     source: str  # seed, proposal, manual
     proposal_id: int | None
     change_id: str | None
@@ -395,10 +428,7 @@ def article_page(conn: psycopg.Connection[DictRow], article_id: str) -> ArticleP
     ).fetchone()
     if row is None:
         return None
-    pending = conn.execute(
-        "SELECT id, change_id FROM proposals WHERE article_id = %s AND status = 'pending' ORDER BY id LIMIT 1",
-        (article_id,),
-    ).fetchone()
+    pending = pending_proposal(conn, article_id)
     return ArticlePage(
         row["id"], row["title"], row["category"], row["tags"], row["body"], row["version"], row["archived"],
         LastChange(row["created_at"], row["created_by"], row["source"], row["proposal_id"], row["change_id"]),

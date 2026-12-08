@@ -5,10 +5,10 @@ from datetime import UTC, date, datetime
 import pytest
 
 from fake_services import FakeModel
-from knowledge_brain.maintenance.decide import ArticleDecision
-from knowledge_brain.maintenance.draft import DraftEdits, Edit, EditError, apply_edits, draft_update
-from knowledge_brain.maintenance.find_candidates import Candidate
-from knowledge_brain.maintenance.receive_changes import ProductChange
+from knowledge_brain.maintenance.changes import ProductChange
+from knowledge_brain.maintenance.proposals.candidates import Candidate
+from knowledge_brain.maintenance.proposals.decide import ArticleDecision
+from knowledge_brain.maintenance.proposals.draft import DraftEdits, Edit, EditError, apply_edits, draft_update
 
 BODY = "Limits per plan:\n\n- **Standard:** 250 actions per month.\n- **Pro:** 1,000 actions per month.\n"
 ARTICLE = Candidate("kb-1", 3, "Limits", "Automations", BODY)

@@ -1,8 +1,6 @@
-"""The one place settings and secrets are read from.
+"""The one place settings and secrets are read from: the environment or .env.
 
-Values come from the environment or the .env file. pydantic-settings checks their
-types and fails at startup with a clear message if a required one is missing.
-SecretStr keeps secrets out of prints and logs: printing one shows '**********'.
+A missing required value fails at startup. SecretStr keeps secrets out of prints and logs.
 """
 
 from functools import lru_cache
@@ -21,30 +19,27 @@ class Settings(BaseSettings):
     # A secret too: the URL carries the database password.
     database_url: SecretStr
 
-    # Models (D-14). Haiku is the cheapest; a task moves to Sonnet only after a measured failure.
+    # Haiku for every call; a task moves to Sonnet only after a measured failure (maintenance/spec.md T-8).
     claude_model: str = "claude-haiku-5-5"
-    # Same model and 1,024 dimensions as ../self project, so its measurements carry over.
     embedding_model: str = "voyage-3.5"
     embedding_dimensions: int = 1024
 
-    # Finding affected articles (D-20, measured in docs/evals.md): meaning and words
-    # combined, top 10. The only setting that found every expected article with a margin.
+    # Hybrid, top 10: the only setting that found every expected article with a margin (evals/retrieval_check.py).
     search_method: Literal["semantic", "keyword", "hybrid"] = "hybrid"
     search_k: int = 10
-    # The support agent's search (src/knowledge_brain/support_agent/spec.md T-2, docs/evals.md check 7): every
-    # answering article was in the top 3; 5 keeps a margin for scale and other wordings.
+    # The agent's search: every answering article was in the top 3; 5 leaves a margin (evals/answer_retrieval_check.py).
     answer_search_k: int = 5
 
-    # Data files, relative to the working directory (the repo root, or /app in the container).
+    # Relative to the repo root, or /app in the container.
     articles_path: str = "data/taskflow-kb-articles.json"
     changes_path: str = "data/taskflow-product-changes.csv"
-    # The built screens (src/knowledge_brain/app/spec.md UT-2); served only if the folder exists.
+    # Served only if the folder exists.
     web_dist_path: str = "web/dist"
 
-    # Release-notes channel (T-6): short enough for a demo, configurable so a grader doesn't wait.
+    # Short enough for a demo.
     release_notes_interval_seconds: int = 60
     channel_check_seconds: int = 30
-    # The listener reads the channel over HTTP, as it would a real one. The mock lives in this same app.
+    # Read over HTTP like a real channel, though the mock lives in this app.
     release_notes_url: str = "http://localhost:8000/release-notes"
 
 

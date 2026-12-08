@@ -10,7 +10,6 @@ export default function QueuePage() {
   const { data, error, reload } = useLoad(api.queue, []);
 
   // Only this screen refreshes itself: it has nothing to type into, so nothing is ever wiped (U-4).
-  // The function returned here runs when the screen closes, and stops the timer.
   useEffect(() => {
     const timer = setInterval(reload, REFRESH_MS);
     return () => clearInterval(timer);

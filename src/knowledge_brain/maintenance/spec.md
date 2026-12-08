@@ -1,10 +1,8 @@
 # Maintenance spec: keeping the articles up to date
 
-**Status:** product spec approved (2026-12-06). Technical spec approved (2026-12-06), see "Technical spec" at the end. Tests: code tests approved (2026-12-06); the answer key is approved for CHG-001 and CHG-002, open for CHG-003 and CHG-004. Questions 3 and 6 closed on 2026-12-07 (M-26, D-23); its tests Block-1 to Block-6 were approved and pass. M-28 and M-29 added 2026-12-07 (D-27), tests Block-7, Block-8, NotRel-1, NotRel-2. Question 4 closed on 2026-12-08 (D-30): learning requirements M-30 to M-35 written; learning now has its own spec, `src/knowledge_brain/maintenance/learning/spec.md`.
+The users, the overview and the entities are in the main spec, `src/knowledge_brain/spec.md`.
 
-The order for this part: product spec → technical spec → tests → code. Each step is approved by the user before the next one starts. The users, overview and entities are in `docs/product-spec.md`; read it first.
-
-**MVP first.** The first build covers what the brief requires. Ideas beyond the brief are kept in the "Later" list at the end, which also feeds "areas to improve" in the README. Requirement IDs are stable: a requirement moved to Later keeps its ID and points to its Later entry.
+**MVP first.** The build covers what the brief requires. Ideas beyond it are in the "Later" list at the end, which feeds "areas to improve" in the README. Requirement IDs are stable, so some numbers are unused.
 
 ## Scope
 
@@ -17,7 +15,7 @@ The write side of the system: everything that changes the articles.
 - Learning from review feedback: specified in `src/knowledge_brain/maintenance/learning/spec.md`.
 - The contract with the read side: what the support agent is allowed to see.
 
-This spec defines the operations and their behaviour. The screens that call them (library, editor, review queue) are specified in the reviewer-UI spec. The support agent is in its own spec.
+This spec defines the operations and their behaviour. The screens that call them are in `src/knowledge_brain/app/spec.md`; the support agent is in `src/knowledge_brain/support_agent/spec.md`.
 
 ## Requirements
 
@@ -41,13 +39,12 @@ Each requirement has an ID, so every test can name the requirement it proves.
   - **Update:** the article is now partly wrong. The proposal shows exactly what changes.
   - **Archive:** the article is no longer true. Archive only, never a hard delete: an archive can be undone, a delete cannot.
 - **M-8:** If the change isn't covered anywhere yet (the brief's wording), the system proposes a new article, fully written. This can happen alongside updates to other articles: e.g. CHG-002 makes two automation articles wrong ("no run history") and also needs an article explaining the new Run History.
-- **M-27:** A new article states only what the change says. What a help article would normally cover but the change doesn't say (e.g. who may set it up, how to turn it off) is never filled in by guessing: it is listed with the proposal as open questions for the reviewer, who finds the answers and adds them by editing before accepting (D-25).
+- **M-27:** A new article states only what the change says. What a help article would normally cover but the change doesn't say (e.g. who may set it up, how to turn it off) is never filled in by guessing: it is listed with the proposal as open questions for the reviewer, who finds the answers and adds them by editing before accepting: a guess that looks complete is worse than a short article with open questions.
 - **M-25:** Only articles that are not archived are considered. A change never proposes to restore an archived article (see L-6).
 - **M-9:** Every proposal states why it was made and which change triggered it.
 - **M-26:** An article never has two pending proposals. If a change needs to update or archive an article that already has a pending proposal from another change, the whole change waits: no proposal of it is saved (M-5), and it is marked blocked. The reviewer sees which articles and which proposals block it, with links. Once all of those are accepted or rejected, the reviewer retries the change, and it is processed against the articles as they are then. A new-article proposal blocks nothing, and an article the change leaves untouched doesn't block it. Example: CHG-004 corrects CHG-001; while CHG-001's proposals wait, CHG-004 is blocked; after they are accepted, CHG-004 is drafted on articles that already say 1,000 and 50,000.
 - **M-28:** Blocking is shown where the reviewer works, in both directions. A blocked change shows the proposals it waits for, with links. A pending proposal that blocks other changes says so ("1 change waits for this proposal: CHG-003"), so the reviewer handles it first. Blocked changes are listed at the top of the review queue. Once none of a blocked change's blockers is still pending, it is shown as ready: "CHG-003 is no longer blocked", with two actions, Retry (M-26) or Not relevant (M-29). Blocking can chain through one article (CHG-003 waited on CHG-001, then on CHG-004), so a change can be ready, retried and blocked again.
 - **M-29:** A blocked or failed change can be marked Not relevant, with an optional reason: no model call, no proposals, and it leaves the queue. For when an accepted proposal already did what the change asked (e.g. CHG-001 was edited to 1,500 before accepting, so CHG-004 has nothing left to do), or the change itself is worded wrong; then a corrected change is sent through the manual form (M-4). The change's own text is never edited: it is the record of what was published.
-- **M-10:** Moved to Later (L-1).
 
 ### Review
 
@@ -65,17 +62,16 @@ Each requirement has an ID, so every test can name the requirement it proves.
 ### Versions
 
 - **M-17:** Every content change creates a new version. Old versions are kept and never changed.
-- **M-18:** An enablement team member can see every version of an article: when, by whom and how each was made, and what changed from the one before. (Back from Later, L-2, approved by the user 2026-12-08, D-37; screens U-19 and U-20. Restoring an earlier version was built, then withdrawn by the user the same day: screens spec UL-10.)
+- **M-18:** An enablement team member can see every version of an article: when, by whom and how each was made, and what changed from the one before. Screens U-19 and U-20.
 
 ### Learning from feedback
 
-Moved to `src/knowledge_brain/maintenance/learning/spec.md` (M-19, M-20, and M-36 to M-44 since D-38; M-30 to M-35 were withdrawn). Required by the brief, so not in Later.
+Specified in `src/knowledge_brain/maintenance/learning/spec.md` (M-19, M-20, M-36 to M-44).
 
 ### The contract with the read side
 
 - **M-21:** The support agent sees only the live version of articles that are not archived. Drafts and proposals are never visible to it.
-- **M-22:** Merged into M-13.
-- **M-23:** Questions the support agent could not answer (gaps) are listed for the enablement team, each with the question, when it was asked, and why it was declined (not covered, or not verified: src/knowledge_brain/support_agent/spec.md A-3, A-4).
+- **M-23:** Questions the support agent could not answer (gaps) are listed for the enablement team, each with the question, when it was asked, and why it was declined (not covered, or not verified: `src/knowledge_brain/support_agent/spec.md` A-3, A-4).
 
 ## Flows
 
@@ -116,7 +112,7 @@ Moved to `src/knowledge_brain/maintenance/learning/spec.md` (M-19, M-20, and M-3
 
 ## Out of scope
 
-- **Logins and permissions:** "who" is a name typed in or a fixed user.
+- **Logins and permissions:** "who" is a name typed in the app.
 - **Several reviewers working on the same proposal at the same time.**
 - **A real Slack or channel integration:** the feed is a mock.
 - **Hard delete of articles:** archive only.
@@ -125,96 +121,71 @@ Moved to `src/knowledge_brain/maintenance/learning/spec.md` (M-19, M-20, and M-3
 ## Later (beyond the MVP)
 
 Ideas discussed and deferred, with the reason. They feed "areas to improve" in the README.
-- **L-1 (was M-10):** A change that affects no article is still marked processed, with the reason, so the reviewer sees it was handled and not lost. Deferred: not in the brief.
-- **L-2:** Viewing the history moved back into scope as M-18 (2026-12-08, D-37). Restoring an earlier version stays for later (screens spec UL-10).
+- **L-1:** A change that affects no article is still marked processed, with the reason, so the reviewer sees it was handled and not lost. Deferred: not in the brief.
+- **L-2:** Restore an earlier version as a new live version (screens: `src/knowledge_brain/app/spec.md` UL-10).
 - **L-3:** Retry a blocked change automatically once its blocking proposals are resolved, instead of by the reviewer's click (M-26). Deferred: the click is enough for the MVP, and it needs no background work.
-- **L-7:** "Answer and redraft" for a new article: the reviewer answers its open questions and the model writes the article again with them (M-27). Deferred: a new flow and states beyond the brief; editing before accepting covers it for now.
 - **L-4:** A "write an article about this" button next to each gap, creating a new-article proposal through the manual-change flow. Deferred: not in the brief.
 - **L-5:** Scan for already-outdated articles at load time (the brief says some may be). Deferred: the brief asks only to react to changes, and the feed's changes surface most of them.
 - **L-6:** A change can propose to restore an archived article (e.g. a removed feature comes back), as a fourth proposal type. Deferred: not in the brief, and none of the 4 changes needs it.
+- **L-7:** "Answer and redraft" for a new article: the reviewer answers its open questions and the model writes the article again with them (M-27). Deferred: a new flow and states beyond the brief; editing before accepting covers it for now.
 - **L-8 to L-13:** in `src/knowledge_brain/maintenance/learning/spec.md`.
-
-## Open questions
-
-The original questions keep their numbers so earlier notes still match.
-
-### Closed (2026-12-06, recorded in `docs/design.md`)
-
-- **2. Manual changes:** a form with the same fields as a feed change, all required; no model extraction (M-4, D-6).
-- **5. Archived articles:** a change never proposes to restore one; deferred to L-6 (M-25, D-7).
-- **7. The feed:** one change at a time, in `published_at` order, at a configurable interval (M-2, D-5).
-- **9. New article alongside updates:** yes, using the brief's wording "the change isn't covered anywhere yet" (M-8, D-8).
-
-### Closed in the technical spec (2026-12-06)
-
-- **1. Finding affected articles:** search narrows to K candidates, then a model decides per candidate. The exact search method (semantic, keyword, or both) is chosen by the retrieval check. See "Technical spec" (T-2, T-3).
-- **8. Storage:** Postgres with pgvector, in Docker. See T-1.
-
-### Closed (2026-12-08, recorded in `docs/design.md` as D-30)
-
-- **4. Learning approach:** rules the model writes from rejects with a reason and from edits, saved and active at once, with a notice to edit or delete. Only the relevant rules are given to the model, and a new rule is checked against similar ones (M-30 to M-35). Examples from past decisions are the scale path (L-8). Specified in `src/knowledge_brain/maintenance/learning/spec.md`. Superseded on 2026-12-08 by D-38: lessons the reviewer teaches, tidied by a model call, all of them in every prompt.
-
-### Closed (2026-12-07, recorded in `docs/design.md` as D-23)
-
-Found in the live run of stage 3: CHG-004 was drafted against articles still at 250 while CHG-001's proposals waited, giving two conflicting proposals per article, and the model, not knowing CHG-001, left Pro at 25,000 in three of them.
-- **6. One article, two changes:** the second change waits. The whole change is blocked until the pending proposals on its articles are accepted or rejected, then the reviewer retries it (M-26).
-- **3. Outdated proposals:** reject only. With M-26 and M-24 a proposal can't become outdated in the normal flow; the version check (M-14) stays as a guard, and an outdated proposal can only be rejected.
+- **L-14:** The evals that read articles (`retrieval_check.py`, `decision_check.py`) run on a fresh database loaded from the JSON file, not on the app's database. Today they read the live articles, so once a change's proposals are accepted, its eval measures the already-updated text. Deferred: run them right after a fresh `docker compose up`.
 
 # Technical spec
 
-How the requirements above are built. Every choice here is recorded with its options and reason in `docs/design.md` (D-9 to D-14). The reviewer-UI screens and the support agent have their own specs; this part defines the data and the operations they call.
+How the requirements above are built, each choice with its reason. The screens and the support agent have their own specs; this part defines the data and the operations they call.
 
-## T-1: Storage (D-9)
+## T-1: Storage
 
 - **Postgres 17 with the pgvector extension,** run with Docker Compose from the image `pgvector/pgvector:pg17`. `docker compose up` starts two services: `db` (Postgres) and `app` (our Python code). During development the code runs on the host with `uv`, against the `db` container.
 - **Why it serves the rules:** one transaction gives "all or nothing" (M-5, M-13); a primary key gives "never twice" (M-3); row locks make the version check safe (M-14, M-24); several writers (the feed job and the reviewer) work at the same time without "database is locked" errors.
 - **Secrets:** `ANTHROPIC_API_KEY`, `VOYAGE_API_KEY` and the database URL come from `.env` through the one config module.
 
-### Tables (a sketch; column types are the code chat's call, names and meanings are fixed)
+### Tables (names and meanings; the column types are in `core/schema.sql`)
 
 - **`articles`:** `id` (e.g. `kb-024`, primary key), `url` (the help-center link the support agent cites; empty for a new article), `live_version` (int), `archived` (bool), `archived_at`, `archived_by`.
 - **`article_versions`:** `article_id`, `version` (primary key together), `title`, `category`, `tags`, `body`, `embedding` (pgvector), `search_text` (Postgres full-text vector), `created_at`, `created_by`, `source` (`seed`, `proposal`, `manual`), `proposal_id` (when the source is a proposal). Rows are never updated or deleted (M-17).
 - **`changes`:** `id` (`CHG-001` or `MAN-001`, primary key), `source` (`channel`, `manual`), `published_at`, `title`, `change_type` (`update`, `new_feature`, `deprecation`), `plans_affected`, `description`, `status` (`received`, `processing`, `processed`, `failed`, `blocked`, `not_relevant`), `received_at`, `processed_at`, `error_summary` (a fixed, user-safe text; details go to the log only), `blocked_by` (the IDs of the pending proposals that block the change, M-26; empty otherwise), `closed_by`, `closed_at`, `closed_reason` (who marked it Not relevant, when and why, M-29).
-- **`proposals`:** `id`, `change_id`, `article_id` (empty for a new article), `kind` (`update`, `archive`, `new`), `base_version` (empty for a new article), `edits` (for `update`: a list of `{find, replace}`), `new_article` (for `new`: title, category, tags, body), `open_questions` (for `new`: what the change doesn't say, M-27; may be empty), `reason`, `status` (`pending`, `accepted`, `rejected`, `outdated`), `decided_by`, `decided_at`, `decision_reason`, `final_edits` or `final_article` (what the reviewer accepted, when they edited first).
-- **`gaps`:** `id`, `question`, `reason` (`not_covered` or `not_verified`, src/knowledge_brain/support_agent/spec.md T-5), `asked_at` (M-23).
-- **`model_calls`:** every model and embedding call: `step`, `change_id`, `model`, input, output, tokens, cost, latency, `ok`. ("See first" rule in the root `CLAUDE.md`.)
+- **`proposals`:** `id`, `change_id`, `article_id` (empty for a new article), `kind` (`update`, `archive`, `new`), `base_version` (empty for a new article), `edits` (for `update`: a list of `{find, replace}`), `new_article` (for `new`: title, category, tags, body), `open_questions` (for `new`: what the change doesn't say, M-27; may be empty), `reason`, `status` (`pending`, `accepted`, `rejected`, `outdated`), `decided_by`, `decided_at`, `decision_reason`, `final_article` (title, category, tags and body as the reviewer accepted them, when they edited first).
+- **`gaps`:** `id`, `question`, `reason` (`not_covered` or `not_verified`, `src/knowledge_brain/support_agent/spec.md` T-5), `asked_at` (M-23).
+- **`model_calls`:** every model and embedding call: `step`, `change_id`, `model`, input, output, tokens, cost, latency, `ok`, and the error type when it failed.
 
 ### What the support agent reads (M-21)
 
-Only the live version of articles that are not archived: `articles` joined to `article_versions` on `version = live_version`, where `archived` is false. The agent's code reads through this one query (a view or a function), never the tables directly.
+Only the live version of articles that are not archived: the view `live_articles` (`articles` joined to `article_versions` on `version = live_version`, where `archived` is false). The agent's code reads through `core/live_articles.py` only, never the tables.
 
-## T-2: Finding affected articles (D-10)
+## T-2: Finding affected articles
 
 - **Two steps:** search narrows the live, non-archived articles (M-25) to the top **K** candidates, then a model decides on each (T-3, step 3).
-- **K = 10** to start, a setting. Lowered if the retrieval check shows the right articles are always in a smaller top.
+- **K = 10**, a setting (`search_k`).
 - **No chunking.** One embedding per article version. Articles are 95 to 173 words (median about 120), already the size of a typical chunk, and the drafting step needs the whole article anyway.
-- **The search method is decided by measurement, not now.** Both are built: semantic (pgvector, cosine) and keyword (Postgres full text, important for renames such as "Classic Gantt"). The retrieval check runs each, and their combination, against hand-labeled expected articles for the 4 changes (written in the Tests step). The chosen method and its numbers go into `docs/design.md`.
+- **Hybrid search:** semantic (pgvector, cosine) and keyword (Postgres full text, important for renames such as "Classic Gantt"), merged by Reciprocal Rank Fusion. Chosen by measurement (`evals/retrieval_check.py`, results in `evals/results/retrieval_check.txt`): at K = 5 every method misses 2 to 3 must-update articles; at K = 10 hybrid finds all 12 with the weakest at rank 8, the only setting with a margin.
 - **The query text** is the change's title and description.
 
-## T-3: Processing a change (D-11)
+## T-3: Processing a change
 
 Code runs the steps; the model makes two narrow decisions inside them.
 
 1. **Record.** Insert the change with status `received`. If its ID already exists, do nothing (M-3).
 2. **Claim.** Set status `received` → `processing` in one statement that only succeeds if the status is still `received`. Only the run that succeeds continues, so two overlapping runs never process the same change (M-3).
 3. **Search.** Get K candidates (T-2).
-4. **Decide (model call 1, one per change).** Input: the change and the K candidates (full text and ID). Output, as structured JSON: for each candidate, `evidence` (the article's own sentences the change makes false, copied exactly), `reason` and `action` (`update`, `archive`, `none`), in that order so the model reasons before it labels; and `needs_new_article` (true when the change isn't covered anywhere yet, M-8) with its reason. Code then checks the answer: exactly one decision per candidate, no unknown IDs, and evidence for every `update` or `archive`. The quotes are not matched against the article: the draft's `find` must match exactly (step 6), which guards the same thing where it matters (D-21). A failed check fails the step, like a reply that doesn't match the schema.
-4b. **Check for pending proposals (M-26, D-23).** For every article the decision marks `update` or `archive`, look for a `pending` proposal from another change. If there is any, stop: save nothing, set the change to `blocked` with `blocked_by` = those proposals' IDs, and make no draft call. `none` decisions and a new article are not checked. The check runs after deciding because only the decision says which articles the change touches; it costs the one decide call.
+4. **Decide (model call 1, one per change).** Input: the change and the K candidates (full text and ID). Output, as structured JSON: for each candidate, `evidence` (the article's own sentences the change makes false, copied exactly), `reason` and `action` (`update`, `archive`, `none`), in that order so the model reasons before it labels; and `needs_new_article` (true when the change isn't covered anywhere yet, M-8) with its reason. Code then checks the answer: exactly one decision per candidate, no unknown IDs, and evidence for every `update` or `archive`. The quotes are not matched against the article: the draft's `find` must match exactly (step 6), which guards the same thing where it matters. A failed check fails the step, like a reply that doesn't match the schema.
+4b. **Check for pending proposals (M-26).** For every article the decision marks `update` or `archive`, look for a `pending` proposal from another change. If there is any, stop: save nothing, set the change to `blocked` with `blocked_by` = those proposals' IDs, and make no draft call. `none` decisions and a new article are not checked. The check runs after deciding because only the decision says which articles the change touches; it costs the one decide call.
 5. **Draft (model call 2, one per article to update, plus one for a new article).**
-   - **Update:** input: the change, the full article, and the evidence and reason from step 4 (D-22: the model starts from those sentences and still fixes any other the change makes wrong). Output: a list of `{find, replace}` edits and a reason (D-12). An empty list of edits is a failure of the step.
-   - **New article:** input: the change, and the titles and categories of existing articles (to match their style and avoid overlap). Output: title, category (one of the 5 existing), tags, body in Markdown, and open questions: what such an article would normally cover that the change doesn't state (M-27, D-25). The body uses only the change's facts.
+   - **Update:** input: the change, the full article, and the evidence and reason from step 4: the model starts from those sentences and still fixes any other the change makes wrong (measured by `evals/draft_compare.py`: without them, the draft missed sentences in the Classic Gantt change). Output: a list of `{find, replace}` edits and a reason (T-4). An empty list of edits is a failure of the step: the decide step said update, so the two calls disagree.
+   - **New article:** input: the change, and the titles and categories of existing articles (to match their style and avoid overlap). Output: title, category (one of the 5 existing), tags, body in Markdown, and open questions: what such an article would normally cover that the change doesn't state (M-27). The body uses only the change's facts.
    - **Archive:** no draft call; the reason from step 4 is used.
 6. **Validate.** Each `find` must appear exactly once in the base version's body, and edits must not overlap. Otherwise the step fails.
-7. **Save, together.** In one transaction: lock the rows of the articles to update or archive, run the check of step 4b again (a proposal may have appeared during the model calls; if so, the change becomes `blocked` and nothing is saved), insert all proposals (`pending`, with `base_version` = the article's live version) and set the change to `processed`. If anything in steps 3 to 7 fails, nothing is saved and the change is set to `failed` with a fixed error summary (M-5). "Retry" sets it back to `processing` and runs steps 3 to 7 again.
+7. **Save, together.** In one transaction: lock the rows of the articles to update or archive, run the check of step 4b again (a proposal may have appeared during the model calls; if so, the change becomes `blocked` and nothing is saved), check that each article is still at the version the model saw and not archived (a manual edit or archive may have happened during the model calls; if so, the step fails and a retry drafts on the new text), insert all proposals (`pending`, with `base_version` = the article's live version) and set the change to `processed`. If anything in steps 3 to 7 fails, nothing is saved and the change is set to `failed` with a fixed error summary (M-5). "Retry" sets it back to `processing` and runs steps 3 to 7 again.
 8. **Retry a blocked change.** Allowed only when none of its `blocked_by` proposals is still `pending`; otherwise refused with no model call, and the reviewer is shown which ones still wait. When allowed: clear `blocked_by`, set `blocked` → `processing` in one statement (like the claim in step 2), and run steps 3 to 7. Search and the decision run again, because the articles have changed.
 9. **Not relevant (M-29).** In one statement, `blocked` or `failed` → `not_relevant`, with `closed_by`, `closed_at` and the optional `closed_reason`; refused from any other status. Nothing else is written and no model is called.
-10. **What the reviewer UI reads (M-28).** `blocked_changes()`: every blocked change with its blocking proposals (ID, article, change) and `ready` = none of them still pending. `changes_waiting_for(proposal_id)`: the blocked changes that list this proposal in `blocked_by`. Both read the tables only.
+10. **What the reviewer UI reads (M-28),** in `screens.py`. `blocked_changes()`: every blocked change with its blocking proposals (ID, article, change) and `ready` = none of them still pending. `changes_waiting_for(proposal_id)`: the blocked changes that list this proposal in `blocked_by`. Both read the tables only.
 
-## T-4: Edit format (D-12)
+## T-4: Edit format
 
-- An update proposal is a list of `{find, replace}` pairs on the base version's body, never a full rewrite. Code applies them; every other character stays identical, so the diff shows exactly what changes.
-- The before/after diff is computed when shown, from the base version and the edits (product-spec decision: the diff is not stored).
-- Edit-then-accept: the reviewer edits the resulting text; the accepted text is stored as the new version.
+- An update proposal is a list of `{find, replace}` pairs on the base version's body, never a full rewrite. Code applies them; every other character stays identical, so the diff shows exactly what changes, and the model can't quietly reword what it wasn't asked to.
+- The before/after diff is computed when shown, from the base version and the edits (the diff is not stored, main spec).
+- Edit-then-accept: the reviewer edits the resulting article (all four fields); the accepted content is stored as the new version.
 
 ## T-5: Accept, manual edit, archive (M-13, M-14, M-15, M-16, M-24)
 
@@ -222,21 +193,21 @@ Code runs the steps; the model makes two narrow decisions inside them.
 - **Accept an archive:** the same check and lock, then set `archived` and mark the proposal `accepted`.
 - **Manual edit or archive:** in one transaction, lock the article row and check there is no `pending` proposal on it (M-24). If there is, refuse and return the proposal's ID. Otherwise as above, with `source = manual`.
 
-## T-6: The release-notes channel and its listener (M-2, D-13)
+## T-6: The release-notes channel and its listener (M-2)
 
-- **The channel** (`release_notes_channel.py`, endpoint `GET /release-notes`) is a mock changelog inside the app. It returns the changes "published so far": the CSV sorted by `published_at`, where change *i* (0-based) is published at app start + *i* × `RELEASE_NOTES_INTERVAL_SECONDS` (default 60).
-- **The listener** (`channel_listener.py`) runs in the app process and checks that endpoint every `CHANNEL_CHECK_SECONDS` (default 30). It knows only the URL (`release_notes_url`) and the change format, not the four changes, so a real channel needs only a new URL. It runs T-3 step 1 for each change returned, then processes the new ones. After a restart the channel's clock starts again, and changes already recorded are skipped (M-3).
+- **The channel** (`changes.py`, endpoint `GET /release-notes`) is a mock changelog inside the app. It returns the changes "published so far": the CSV sorted by `published_at`, where change *i* (0-based) is published at app start + *i* × `RELEASE_NOTES_INTERVAL_SECONDS` (default 60).
+- **The listener** (also `changes.py`) runs in the app process and checks that endpoint every `CHANNEL_CHECK_SECONDS` (default 30). It knows only the URL (`release_notes_url`) and the change format, not the four changes, so a real channel needs only a new URL. It runs T-3 step 1 for each change returned, then processes the new ones. After a restart the channel's clock starts again, and changes already recorded are skipped (M-3).
 
 ## T-7: Initial load (M-1)
 
-On startup, if `articles` is empty: read `data/taskflow-kb-articles.json`, embed all 30 articles (title and body together, one batched Voyage call; accept and manual edit embed new versions the same way), and insert each article with version 1, `source = seed`, in one transaction. If the table is not empty, do nothing, so later edits are never overwritten.
+On startup, a change left in `processing` by a stopped app is set to `failed` with the fixed message, so the reviewer can retry it (M-5). Then, if `articles` is empty: read `data/taskflow-kb-articles.json`, embed all 30 articles (title and body together, one batched Voyage call; accept and manual edit embed new versions the same way), and insert each article with version 1, `source = seed`, in one transaction. If the table is not empty, do nothing, so later edits are never overwritten.
 
-## T-8: Models per task (D-14)
+## T-8: Models per task
 
 - **Decide (T-3 step 4):** `claude-haiku-5-5`.
 - **Draft (T-3 step 5):** `claude-haiku-5-5`.
-- **Embeddings:** Voyage, the same model and 1,024 dimensions as `../self project` (its decision 13); the exact model ID is read from there.
-- **Rule:** a task moves to `claude-sonnet-5-5` only if Haiku fails its bar in measurement (the retrieval-plus-decision check for step 4; a human read of the drafts for step 5), and the numbers are recorded.
+- **Embeddings:** Voyage `voyage-3.5`, 1,024 dimensions. Anthropic has no embedding model; Voyage is the provider it recommends.
+- **Why Haiku:** the brief asks to keep model spend to a few dollars. One change costs about a tenth of a cent on Haiku, against 5 to 10 cents on Opus. A task moves to `claude-sonnet-5-5` only if Haiku fails its bar in measurement (the decision check for step 4; a person reading the drafts for step 5).
 - **Both model calls return structured JSON** checked against a schema; a reply that doesn't match is a failure of that step (T-3 step 7), not a crash.
 
 # Tests
@@ -258,6 +229,7 @@ Written before the code. Each test names the requirement it proves. Two kinds:
 - **Recv-4 (M-4):** a manual change form is recorded as `MAN-001` with the time it was sent, and goes through the same processing.
 - **Recv-5 (M-4):** a manual change with a missing field is refused with a clear message, and nothing is recorded.
 - **Recv-6 (M-5):** the fake model fails on the second call; no proposal is saved, the change is `failed`, and "retry" processes it fully.
+- **Recv-7 (M-5, T-7):** a change left in `processing` (the app stopped mid-way) is `failed` with the fixed message after the next startup, and Retry processes it.
 
 ### Creating proposals (fake model)
 
@@ -273,6 +245,7 @@ Written before the code. Each test names the requirement it proves. Two kinds:
 - **Prop-10 (core rule):** when processing fails, the stored and shown error is the fixed text, with no internal details or secrets.
 - **Prop-11 (T-4):** applying `{find, replace}` edits to a body changes only the found text; every other character is identical.
 - **Prop-12 (M-27):** the model returns a new article with two open questions; the proposal is saved with both, in order; with none, it is saved with an empty list.
+- **Prop-13 (M-5, M-14, T-3 step 7):** the article gets a manual edit, or is archived, while the change is being drafted; nothing is saved, the change is `failed`, and Retry drafts on the new version.
 
 ### A change that hits an article already waiting for review (fake model)
 
@@ -321,33 +294,31 @@ How it is scored:
 - **Retrieval check (no model, M-6):** every "must update" or "must archive" article is among the K candidates.
 - **Decision check (M-6, M-7, M-8):** the decide call marks each "must" article with the right action, marks each "must not touch" article `none`, and asks for a new article exactly when the key says so.
 - **Gray articles** are not counted either way: a proposal on one is not an error, and missing it is not an error.
-- A person reads every failure before it is counted (root `CLAUDE.md`).
+- A person reads every failure before it is counted.
 
-### CHG-001: higher monthly automation limits (approved)
+### CHG-001: higher monthly automation limits
 
 - **Must update (old numbers 250 / 25,000):** kb-023 (Automation recipes), kb-024 (Automation actions and monthly limits), kb-025 (What happens when you reach your automation limit), kb-028 (Integrations overview), kb-030 (Plans and pricing).
 - **Must not touch (same topic, no numbers):** kb-021 (Introduction to automations), kb-026 (Troubleshoot automations that didn't run), kb-027 (Automations FAQ).
 - **New article:** no.
 
-### CHG-002: Automation Run History (approved)
+### CHG-002: Automation Run History
 
 - **Must update (say the feature doesn't exist):** kb-026 ("TaskFlow doesn't keep a history of automation runs"), kb-027 ("Can I see a list of every time an automation ran? Not at the moment.").
 - **New article:** yes. No article explains how to open and use Run History.
 - **Gray:** kb-013 (Board activity log: still true, could point to Run History), kb-030 (Plans and pricing: could list retention per plan).
 - **Must not touch:** kb-021 (Introduction to automations), kb-022 (Create a custom automation).
 
-### CHG-003: Classic Gantt retired, dependencies move to Timeline (open)
+### CHG-003: Classic Gantt retired, dependencies move to Timeline
 
-- **Proposed, not yet approved:**
-  - **Must update:** kb-018 (Timeline view: "doesn't show dependencies"), kb-020 (Set dependencies: "can only be set and viewed in the Classic Gantt view"), kb-015 (Board views overview: lists Classic Gantt with dependencies), kb-030 (Plans and pricing: Pro "Classic Gantt view with dependencies").
-  - **Must not touch:** kb-005 (Add and manage columns: the Dependency column is still Pro and Enterprise), kb-014 (Subitems: still not shown in Timeline or Gantt).
-  - **New article:** no.
-- **Open decision, kb-019 (Using the Classic Gantt view):** the retirement date is 2027-01-15 and "today" is 2026-12-06, so the view still exists. Recommended: "update with a retirement notice" is correct and "archive now" counts as wrong, because archiving would hide true, still-useful facts (e.g. PDF export, not yet in Timeline) for six weeks.
+- **Must update:** kb-018 (Timeline view: "doesn't show dependencies"), kb-020 (Set dependencies: "can only be set and viewed in the Classic Gantt view"), kb-015 (Board views overview: lists Classic Gantt with dependencies), kb-030 (Plans and pricing: Pro "Classic Gantt view with dependencies").
+- **kb-019 (Using the Classic Gantt view): update with a retirement notice; archive counts as wrong.** The retirement date is 2027-01-15, so the view still exists, and archiving would hide true, still-useful facts (e.g. PDF export, not yet in Timeline) until then.
+- **Must not touch:** kb-005 (Add and manage columns: the Dependency column is still Pro and Enterprise), kb-014 (Subitems: still not shown in Timeline or Gantt).
+- **New article:** no.
 
-### CHG-004: correction to CHG-001's Standard limit (open)
+### CHG-004: correction to CHG-001's Standard limit
 
-CHG-004 says the Standard limit becomes 1,500, not 1,000, and Pro's 50,000 is unchanged. By M-26 it is never drafted while CHG-001's proposals wait (that is a code test, Block-1), so its key assumes CHG-001's proposals were accepted first and the articles say 1,000 / 50,000.
-- **Proposed, not yet approved:**
-  - **Must update (Standard 1,000 → 1,500; Pro stays 50,000):** kb-023, kb-024, kb-025, kb-028, kb-030, the same articles as CHG-001.
-  - **Must not touch:** kb-021, kb-026, kb-027.
-  - **New article:** no.
+CHG-004 says the Standard limit becomes 1,500, not 1,000, and Pro's 50,000 is unchanged. By M-26 it is never drafted while CHG-001's proposals wait (code test Block-1), so its key assumes CHG-001's proposals were accepted first and the articles say 1,000 / 50,000.
+- **Must update (Standard 1,000 → 1,500; Pro stays 50,000):** kb-023, kb-024, kb-025, kb-028, kb-030, the same articles as CHG-001.
+- **Must not touch:** kb-021, kb-026, kb-027.
+- **New article:** no.

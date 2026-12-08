@@ -1,14 +1,8 @@
 """Deciding which candidate articles a change makes wrong (src/knowledge_brain/maintenance/spec.md T-3 step 4).
 
-One model call per change: the model reads the change and the K candidates and returns,
-for each one, update / archive / none, plus whether a new article is needed. Code then
-checks the answer before anything is drafted or saved, because the model only proposes:
-- one decision per candidate, no invented IDs;
-- every update or archive quotes evidence.
-The quotes are not matched against the article here (D-21): the draft step's find text
-must match the article exactly, which guards the same thing where it matters.
-
-The eval script calls this same function, so it measures the code that runs in the app.
+One model call per change: update / archive / none for each candidate, and whether a new
+article is needed. Code checks one decision per candidate and evidence for every update or
+archive. The quotes aren't matched here: the draft's find text must match the article exactly.
 """
 
 from datetime import date
@@ -16,10 +10,10 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from knowledge_brain.maintenance.find_candidates import Candidate
-from knowledge_brain.maintenance.prompts import build_decide_system_prompt, build_decide_user_prompt
-from knowledge_brain.maintenance.receive_changes import ProductChange
-from knowledge_brain.core.model_client import ModelClient
+from knowledge_brain.core.models import ModelClient
+from knowledge_brain.maintenance.changes import ProductChange
+from knowledge_brain.maintenance.proposals.candidates import Candidate
+from knowledge_brain.maintenance.proposals.prompts import build_decide_system_prompt, build_decide_user_prompt
 
 Action = Literal["update", "archive", "none"]
 
@@ -55,15 +49,7 @@ def decide(
     `step` labels the call in model_calls, so eval runs can be told apart from the app's.
     `lessons` is the reviewers' lessons document (learning/spec.md LT-5), empty when there are none.
     """
-    prompt = build_decide_user_prompt(
-        [(c.article_id, c.title, c.category, c.body) for c in candidates],
-        change.title,
-        change.description,
-        change.change_type,
-        list(change.plans_affected),
-        change.published_at.date(),
-        today,
-    )
+    prompt = build_decide_user_prompt([(c.article_id, c.title, c.category, c.body) for c in candidates], change, today)
     answer = model.ask(
         step=step,
         system=build_decide_system_prompt(lessons),
@@ -71,11 +57,11 @@ def decide(
         output_type=DecideAnswer,
         change_id=change.id,
     )
-    check_answer(answer, candidates)
+    check_decisions(answer, candidates)
     return answer
 
 
-def check_answer(answer: DecideAnswer, candidates: list[Candidate]) -> None:
+def check_decisions(answer: DecideAnswer, candidates: list[Candidate]) -> None:
     """Raise DecisionError on the first rule the answer breaks."""
     candidate_ids = {c.article_id for c in candidates}
     decided = [d.article_id for d in answer.decisions]

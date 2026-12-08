@@ -1,14 +1,13 @@
 """The JSON endpoints the screens call (src/knowledge_brain/app/spec.md UT-3, UT-4).
 
-Each route checks its input (Pydantic, with the limits of UT-9), calls one function of
-maintenance/ or support_agent/, and turns the result into JSON with a status code. No SQL
-and no business rule here (test UI-27): the screens are a thin front (D-33), and so is this.
+Each route checks its input (UT-9), calls one function of maintenance/ or support_agent/,
+and returns JSON with a status code. No SQL and no business rule here (test UI-27).
 """
 
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, datetime
 from typing import Annotated, Any, Literal, get_args
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException
@@ -17,20 +16,18 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from knowledge_brain.core.db import connect
-from knowledge_brain.core.embedder import Embedder
 from knowledge_brain.core.live_articles import Gap, list_gaps
-from knowledge_brain.core.model_client import ModelClient
+from knowledge_brain.core.models import Embedder, ModelClient
 from knowledge_brain.maintenance import screens
-from knowledge_brain.maintenance.draft import Category
+from knowledge_brain.maintenance.articles import Category
+from knowledge_brain.maintenance.changes import ManualChangeForm, ProductChange, save_manual_change
 from knowledge_brain.maintenance.learning.lessons import LessonResult, LessonRow, delete_lesson, learn, lesson_list
-from knowledge_brain.maintenance.process_change import (
-    blocked_changes,
+from knowledge_brain.maintenance.proposals.process import (
     claim_for_retry,
     mark_not_relevant,
     process_change,
     process_received_changes,
 )
-from knowledge_brain.maintenance.receive_changes import ManualChangeForm, ProductChange, save_manual_change
 from knowledge_brain.maintenance.review import (
     NOT_FOUND,
     Content,
@@ -145,17 +142,11 @@ def build_api(
     api = APIRouter(prefix="/api")
 
     def process_waiting_changes() -> None:
-        """Background task (D-34): process every received change. Never raises; a failure is logged by type."""
-        try:
-            process_received_changes(database_url, get_embedder(), get_model())
-        except Exception as exc:
-            log.error("Background processing failed (%s).", type(exc).__name__)
+        """Background task (UT-6): process every received change."""
+        _logged(lambda: process_received_changes(database_url, get_embedder(), get_model()))
 
     def process_retried(change_id: str) -> None:
-        try:
-            process_change(database_url, get_embedder(), get_model(), change_id)
-        except Exception as exc:
-            log.error("Background retry of %s failed (%s).", change_id, type(exc).__name__)
+        _logged(lambda: process_change(database_url, get_embedder(), get_model(), change_id))
 
     # --- Queue and changes ---------------------------------------------------
 
@@ -179,7 +170,7 @@ def build_api(
 
     @api.post("/changes", status_code=201)
     def submit_manual_change(form: ManualChangeForm, background: BackgroundTasks) -> ProductChange:
-        """A change described by a person (M-4), processed right after the answer is sent (U-14, D-34)."""
+        """A change described by a person (M-4), processed right after the answer is sent (U-14, UT-6)."""
         with connect(database_url) as conn:
             change = save_manual_change(conn, form)
         background.add_task(process_waiting_changes)
@@ -187,13 +178,13 @@ def build_api(
 
     @api.post("/changes/{change_id}/retry", status_code=202)
     def retry(change_id: str, background: BackgroundTasks) -> dict[str, str]:
-        # The claim answers at once whether it was taken; the slow part runs after (D-34).
+        # The claim answers at once whether it was taken; the slow part runs after (UT-6).
         if claim_for_retry(database_url, change_id):
             background.add_task(process_retried, change_id)
             return {"outcome": "processing", "message": ""}
         with connect(database_url) as conn:
             status = screens.change_status(conn, change_id)
-            blocked = next((b for b in blocked_changes(conn) if b.change_id == change_id), None)
+            blocked = screens.blocked_change(conn, change_id)
         if status is None:
             raise HTTPException(404, NOT_FOUND)
         if blocked is not None:
@@ -298,9 +289,9 @@ def build_api(
 
     @api.post("/ask")
     def ask(body: AskBody) -> AskReply:
-        """One question in a conversation the screen keeps (D-31). Never fails: a failure is a reply (A-6)."""
+        """One question in a conversation the screen keeps. Never fails: a failure is a reply (A-6)."""
         history = [Turn(t.question, t.reply_text) for t in body.history]
-        reply = answer_question(database_url, get_embedder(), get_model(), body.question, date.today(), history)
+        reply = answer_question(database_url, get_embedder(), get_model(), body.question, datetime.now(UTC).date(), history)
         sources = [AskSource(s.number, s.article_id, s.title, s.link) for s in reply.sources]
         return AskReply(reply.kind, reply.question, reply.text, sources)
 
@@ -315,3 +306,11 @@ def _result(result: Result, lesson: LessonResult | None = None) -> JSONResponse:
 
 def _json(status: int, content: Any) -> JSONResponse:
     return JSONResponse(status_code=status, content=jsonable_encoder(content))
+
+
+def _logged(task: Callable[[], object]) -> None:
+    """Run a background task (UT-6). Never raises: there is no request left to answer, so a failure is logged by type."""
+    try:
+        task()
+    except Exception as exc:
+        log.error("Background processing failed (%s).", type(exc).__name__)

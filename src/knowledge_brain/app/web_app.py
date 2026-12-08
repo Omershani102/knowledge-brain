@@ -1,7 +1,6 @@
-"""The web app: startup work, the mock channel, the /api routes, and the built screens.
+"""The web app: startup, the mock channel, the /api routes, the built screens, and the entry point.
 
-create_app takes its dependencies as arguments, so tests can pass the test database
-and a fake embedder and model instead of the real ones.
+create_app takes its dependencies as arguments, so tests pass the test database and fakes.
 """
 
 import logging
@@ -10,20 +9,18 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
+import uvicorn
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 
-from knowledge_brain.core.config import get_settings
 from knowledge_brain.app.api import build_api
+from knowledge_brain.core.config import get_settings
 from knowledge_brain.core.db import connect, init_db
-from knowledge_brain.core.embedder import Embedder, build_embedder
 from knowledge_brain.core.live_articles import count_live
-from knowledge_brain.maintenance.channel_listener import ChannelListener, fetch_from_url
-from knowledge_brain.maintenance.load_articles import load_articles_if_empty
-from knowledge_brain.maintenance.process_change import process_received_changes
-from knowledge_brain.maintenance.release_notes_channel import read_release_notes_file, published_so_far
-from knowledge_brain.maintenance.receive_changes import ProductChange
-from knowledge_brain.core.model_client import ModelClient, build_model_client
+from knowledge_brain.core.models import Embedder, ModelClient, build_embedder, build_model_client
+from knowledge_brain.maintenance.articles import load_articles_if_empty
+from knowledge_brain.maintenance.changes import ChannelListener, ProductChange, fetch_from_url, published_so_far, read_release_notes_file
+from knowledge_brain.maintenance.proposals.process import fail_interrupted_changes, process_received_changes
 
 log = logging.getLogger("knowledge_brain")
 
@@ -37,6 +34,8 @@ def prepare_database(database_url: str | None, embedder: Embedder, articles_path
         log.info("Loaded %d articles.", loaded)
     else:
         log.info("Articles already loaded; nothing to do.")
+    if interrupted := fail_interrupted_changes(database_url):
+        log.info("%d change(s) were left processing by a stopped app; marked failed for retry.", interrupted)
 
 
 def create_app(
@@ -49,8 +48,7 @@ def create_app(
     web_dist: Path | None = None,
 ) -> FastAPI:
     settings = get_settings()
-    # Built when the app starts (the embedder) or on first use (the model), then reused.
-    # A dict, so the functions below can fill it in after create_app has returned.
+    # The embedder is built at startup, the model on first use.
     services: dict[str, object] = {"embedder": embedder, "model": model}
 
     def get_embedder() -> Embedder:
@@ -68,8 +66,6 @@ def create_app(
     # The mock channel's clock starts with the app (T-6).
     channel_started_at = datetime.now(UTC)
 
-    # lifespan: code before `yield` runs once when the server starts, code after it once
-    # when it stops. Like a `with` block around the server's whole life.
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         try:
@@ -79,7 +75,7 @@ def create_app(
             # Type only: driver and SDK messages can carry hosts or URLs.
             log.error("Startup failed (%s). Check that the database is up and the keys in .env are set.", type(exc).__name__)
             raise
-        # Tests turn the listener off and call check_channel_once themselves, so nothing runs behind their back.
+        # Tests turn the listener off and call check_channel_once themselves.
         listener = None
         if listen_to_channel:
             listener = ChannelListener(
@@ -135,3 +131,15 @@ def serve_screens(app: FastAPI, dist: Path) -> None:
             return FileResponse(file)
         # Checked on every load, so a new build is picked up at once (UT-2).
         return FileResponse(root / "index.html", headers={"Cache-Control": "no-cache"})
+
+
+def main() -> None:
+    """Entry point: run the web app with uvicorn (`python -m knowledge_brain.app.web_app`)."""
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    # factory=True: uvicorn calls create_app() itself, so nothing is built at import time.
+    # 0.0.0.0 so the server is reachable from outside the container, not only from inside it.
+    uvicorn.run("knowledge_brain.app.web_app:create_app", factory=True, host="0.0.0.0", port=8000)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,15 +1,11 @@
-"""The support agent: one question in, one reply out (src/knowledge_brain/support_agent/spec.md T-1, D-29).
+"""The support agent: one question in, one reply out (support_agent/spec.md T-1).
 
-A workflow, not an agent loop: the steps are known in advance, so code runs them and the
-model makes narrow decisions inside them.
-0. Rewrite (one model call, follow-ups only): the last question as a full question (T-0).
-1. Search (code): the top K live articles, through core/live_articles.py only.
-2. Answer (one model call): structured output with exact quotes.
-3. Verify (code): every quote is in the article it names. On a problem, one retry told
-   what failed; a second failure is a decline ("wrong is worse than no answer").
-4. Reply: an answer with its sources, or a decline recorded as a gap, or a failure.
-
-The eval script calls this same function, so it measures the code that runs in the app.
+A workflow, not an agent loop:
+0. Rewrite a follow-up as a full question (model).
+1. Search the live articles (code).
+2. Answer with exact quotes (model).
+3. Verify every quote is in its article (code); one retry, then a decline.
+4. Reply: an answer with sources, a decline recorded as a gap, or a failure.
 """
 
 import logging
@@ -23,9 +19,8 @@ from pydantic import BaseModel
 
 from knowledge_brain.core.config import get_settings
 from knowledge_brain.core.db import connect
-from knowledge_brain.core.embedder import Embedder
 from knowledge_brain.core.live_articles import GapReason, LiveArticle, record_gap, search_articles
-from knowledge_brain.core.model_client import ModelClient, ModelError
+from knowledge_brain.core.models import Embedder, ModelClient, ModelError
 from knowledge_brain.support_agent.prompts import (
     build_answer_system_prompt,
     build_answer_user_prompt,
@@ -53,8 +48,7 @@ class Citation(BaseModel):
 
 
 class AnswerDraft(BaseModel):
-    # Field order is the order the model writes them: quotes first, then the answer built
-    # on them, then the label (the same idea as the decide call's evidence-before-action).
+    # Field order is the order the model writes them: quotes, then the answer, then the label.
     citations: list[Citation]
     answer: str
     reason: str
@@ -102,9 +96,7 @@ def answer_question(
 ) -> Reply:
     """Answer one question in a conversation from the live articles. Never raises: a failure is a Reply (A-6).
 
-    `history` is the conversation so far, oldest first, kept by the caller (T-0). `k` overrides
-    the setting (for measurements); `step_prefix` labels the calls in model_calls, so eval runs
-    can be told apart from the app's.
+    `history` is the conversation so far, oldest first. `k` and `step_prefix` are for the evals.
     """
     settings = get_settings()
     if history:
@@ -196,7 +188,7 @@ def verify(draft: AnswerDraft, articles: list[LiveArticle]) -> list[str]:
 
 def _normalize(text: str) -> str:
     # Markdown marks, spacing and case are not part of what a quote says; without this,
-    # "Pro ($19)" fails against "**Pro** ($19)" (D-21).
+    # "Pro ($19)" fails against "**Pro** ($19)".
     text = re.sub(r"[*_`]", "", text)
     return re.sub(r"\s+", " ", text).strip().casefold()
 
