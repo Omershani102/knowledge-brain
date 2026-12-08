@@ -80,6 +80,9 @@ CREATE INDEX IF NOT EXISTS article_versions_search_text_idx ON article_versions 
 CREATE TABLE IF NOT EXISTS gaps (
     id       integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     question text NOT NULL,
+    -- not_covered: the articles don't answer it (write an article); not_verified: the agent's
+    -- quotes failed the check twice (look at the agent). support_agent/spec.md T-5.
+    reason   text NOT NULL CHECK (reason IN ('not_covered', 'not_verified')),
     asked_at timestamptz NOT NULL DEFAULT now()
 );
 

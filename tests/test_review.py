@@ -308,8 +308,8 @@ def test_read_3_text_only_in_a_pending_proposal_is_not_found(db: psycopg.Connect
 
 
 def test_gap_1_a_reported_gap_is_listed_with_its_question_and_time(db: psycopg.Connection[DictRow]) -> None:
-    record_gap(db, "Can I export Run history?")
+    record_gap(db, "Can I export Run history?", "not_covered")
 
     [gap] = list_gaps(db)
 
-    assert gap.question == "Can I export Run history?" and gap.asked_at is not None
+    assert gap.question == "Can I export Run history?" and gap.reason == "not_covered" and gap.asked_at is not None

@@ -2,11 +2,12 @@
 
 The contract between the two sides: every read goes through the live_articles view, so the
 agent sees only the live version of articles that are not archived, and never a draft or a
-proposal. The support agent (not built yet) will call only these functions.
+proposal. The support agent calls only these functions.
 """
 
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Literal
 
 import psycopg
 from psycopg.rows import DictRow
@@ -24,9 +25,13 @@ class LiveArticle:
     body: str
 
 
+GapReason = Literal["not_covered", "not_verified"]
+
+
 @dataclass(frozen=True)
 class Gap:
     question: str
+    reason: GapReason
     asked_at: datetime
 
 
@@ -44,13 +49,14 @@ def search_articles(
     return [article for article in found if article is not None]
 
 
-def record_gap(conn: psycopg.Connection[DictRow], question: str) -> None:
-    """A question the agent couldn't answer from the articles (M-23)."""
+def record_gap(conn: psycopg.Connection[DictRow], question: str, reason: GapReason) -> None:
+    """A question the agent declined (M-23), with why, so the team can tell a missing article
+    (not_covered) from an agent problem (not_verified)."""
     with conn.transaction():
-        conn.execute("INSERT INTO gaps (question) VALUES (%s)", (question,))
+        conn.execute("INSERT INTO gaps (question, reason) VALUES (%s, %s)", (question, reason))
 
 
 def list_gaps(conn: psycopg.Connection[DictRow]) -> list[Gap]:
     """For the enablement team, newest first."""
-    rows = conn.execute("SELECT question, asked_at FROM gaps ORDER BY asked_at DESC, id DESC").fetchall()
-    return [Gap(row["question"], row["asked_at"]) for row in rows]
+    rows = conn.execute("SELECT question, reason, asked_at FROM gaps ORDER BY asked_at DESC, id DESC").fetchall()
+    return [Gap(row["question"], row["reason"], row["asked_at"]) for row in rows]

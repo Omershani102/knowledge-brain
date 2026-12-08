@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     # combined, top 10. The only setting that found every expected article with a margin.
     search_method: Literal["semantic", "keyword", "hybrid"] = "hybrid"
     search_k: int = 10
+    # The support agent's search (support_agent/spec.md T-2, docs/evals.md check 7): every
+    # answering article was in the top 3; 5 keeps a margin for scale and other wordings.
+    answer_search_k: int = 5
 
     # Data files, relative to the working directory (the repo root, or /app in the container).
     articles_path: str = "data/taskflow-kb-articles.json"

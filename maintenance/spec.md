@@ -78,7 +78,7 @@ Built after the whole loop works (change → proposal → review → live → an
 
 - **M-21:** The support agent sees only the live version of articles that are not archived. Drafts and proposals are never visible to it.
 - **M-22:** Merged into M-13.
-- **M-23:** Questions the support agent could not answer (gaps) are listed for the enablement team, each with the question and when it was asked.
+- **M-23:** Questions the support agent could not answer (gaps) are listed for the enablement team, each with the question, when it was asked, and why it was declined (not covered, or not verified: support_agent/spec.md A-3, A-4).
 
 ## Flows
 
@@ -176,7 +176,7 @@ How the requirements above are built. Every choice here is recorded with its opt
 - **`article_versions`:** `article_id`, `version` (primary key together), `title`, `category`, `tags`, `body`, `embedding` (pgvector), `search_text` (Postgres full-text vector), `created_at`, `created_by`, `source` (`seed`, `proposal`, `manual`), `proposal_id` (when the source is a proposal). Rows are never updated or deleted (M-17).
 - **`changes`:** `id` (`CHG-001` or `MAN-001`, primary key), `source` (`channel`, `manual`), `published_at`, `title`, `change_type` (`update`, `new_feature`, `deprecation`), `plans_affected`, `description`, `status` (`received`, `processing`, `processed`, `failed`, `blocked`, `not_relevant`), `received_at`, `processed_at`, `error_summary` (a fixed, user-safe text; details go to the log only), `blocked_by` (the IDs of the pending proposals that block the change, M-26; empty otherwise), `closed_by`, `closed_at`, `closed_reason` (who marked it Not relevant, when and why, M-29).
 - **`proposals`:** `id`, `change_id`, `article_id` (empty for a new article), `kind` (`update`, `archive`, `new`), `base_version` (empty for a new article), `edits` (for `update`: a list of `{find, replace}`), `new_article` (for `new`: title, category, tags, body), `open_questions` (for `new`: what the change doesn't say, M-27; may be empty), `reason`, `status` (`pending`, `accepted`, `rejected`, `outdated`), `decided_by`, `decided_at`, `decision_reason`, `final_edits` or `final_article` (what the reviewer accepted, when they edited first).
-- **`gaps`:** `id`, `question`, `asked_at` (M-23).
+- **`gaps`:** `id`, `question`, `reason` (`not_covered` or `not_verified`, support_agent/spec.md T-5), `asked_at` (M-23).
 - **`model_calls`:** every model and embedding call: `step`, `change_id`, `model`, input, output, tokens, cost, latency, `ok`. ("See first" rule in the root `CLAUDE.md`.)
 
 ### What the support agent reads (M-21)
@@ -313,7 +313,7 @@ Written before the code. Each test names the requirement it proves. Two kinds:
 - **Read-1 (M-21):** with versions 1 to 3, the read side sees only version 3.
 - **Read-2 (M-21):** an archived article appears neither in search nor in reads.
 - **Read-3 (M-21):** a word that appears only in a pending proposal finds nothing on the read side.
-- **Gap-1 (M-23):** a reported gap is listed with its question and time.
+- **Gap-1 (M-23):** a reported gap is listed with its question, reason and time.
 
 ## The answer key (real search and model)
 

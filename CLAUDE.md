@@ -16,7 +16,7 @@ An earlier project in `../self project/` (a support agent with RAG over a help c
 - **Language:** Python. The user must explain and change every line live in the interview.
 - **Two sides in one app:** a write side (maintenance: changes, proposals, review, versions) and a read side (the support agent). They meet only at the live articles; the agent never sees drafts. The separation is logical, not separate services.
 - **Maintenance is a workflow:** code runs the steps, the model makes narrow decisions inside them.
-- **The support agent:** a bounded loop of at most two searches, then an answer or a decline.
+- **The support agent:** a workflow, not a loop: one search, one model call, code checks every quote (one retry), then an answer or a decline (D-29).
 - **The asker is an internal support agent,** not the end customer.
 - The reasons, and the decisions about entities, are in `docs/product-spec.md`.
 
@@ -44,7 +44,7 @@ Then measure, and log the decision.
 
 - `docs/product-spec.md`: users, overview and entities, shared by all topics.
 - `maintenance/`: the write side. `spec.md` holds a product-spec draft; its technical design and its `CLAUDE.md` are not written yet.
-- **Support agent:** not started.
+- `support_agent/`: the read side. `spec.md` holds the approved product and technical spec; tests and code not written yet.
 - **Reviewer UI** (library, editor, review queue): not started.
 
 ## Core rules (never broken)
